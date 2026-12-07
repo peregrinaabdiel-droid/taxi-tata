@@ -247,14 +247,14 @@
       <!-- ============ LOGIN ============ -->
       <section id="loginView">
         <div class="login-card">
-          <span class="login-badge">Taxi · Tata TCS</span>
-          <h1>App del taxista</h1>
-          <p class="sub">Entra con tu unidad y tu contraseña para ver los usuarios de hoy.</p>
+          <span class="login-badge">Tata TCS · Planta Audi</span>
+          <h1>App del conductor</h1>
+          <p class="sub">Entra con las placas de tu unidad y tu apellido para ver tus recorridos del día.</p>
           <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
           <form id="loginForm" autocomplete="off">
             <div class="field">
               <label for="loginUser">Usuario (placas de la unidad, sin guiones)</label>
-              <input id="loginUser" type="text" inputmode="text" autocapitalize="characters" placeholder="UDT635B" required />
+              <input id="loginUser" type="text" inputmode="text" autocapitalize="characters" placeholder="Ej. UDT635B" required />
             </div>
             <div class="field">
               <label for="loginPass">Contraseña</label>
@@ -269,10 +269,10 @@
       <section id="appView" class="hidden">
         <div class="driver-line">
           <div class="who">
-            <b>Carlos Ferman</b>
-            <span>MG5 rojo · Tata (TCS) — Planta Audi</span>
+            <b id="driverName">Carlos Ferman</b>
+            <span id="driverUnit">Taxi MG5 rojo · Tata (TCS) — Planta Audi</span>
           </div>
-          <span class="plate">UDT635B</span>
+          <span class="plate" id="driverPlate">UDT635B</span>
           <button class="btn btn-ghost logout" id="logoutBtn" type="button">Salir</button>
         </div>
 
@@ -408,15 +408,40 @@
         h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
         return (h2 >>> 0).toString(16) + "-" + (h1 >>> 0).toString(16);
       }
-      var GATE_USER = "UDT635B";
-      var GATE_HASH = "8695d4d6-8d7f20e7";
+      /* Dos unidades, un acceso por operador: usuario = placas sin
+         guiones, contraseña = su apellido (solo se guarda la huella).
+         Reparto confirmado por Hector (2026-12-07):
+         - Taxi MG5 (Carlos Ferman): Lun–Vie entrada 06:00, salida del
+           1.er turno (14:15), entrada 14:00 y salida del 3.er turno (06:15).
+         - Sprinter (Vicente): Lun–Vie solo entrada 22:00 y salida del
+           2.º turno (22:15); Sáb–Dom hace los tres turnos. */
+      var DRIVERS = {
+        "UDT635B": {
+          hash: "8695d4d6-8d7f20e7", unitKey: "taxi",
+          name: "Carlos Ferman", plate: "UDT635B",
+          unitLine: "Taxi MG5 rojo · Tata (TCS) — Planta Audi",
+          sosUnit: "taxi MG5 rojo"
+        },
+        "81RC2V": {
+          hash: "ab5e1795-fc44f303", unitKey: "sprinter",
+          name: "Vicente", plate: "81RC2V",
+          unitLine: "Sprinter blanca · Eco. 10891 · Tata (TCS) — Planta Audi",
+          sosUnit: "Sprinter blanca (eco. 10891)"
+        }
+      };
+      var driver = null;
       var loggedIn = false;
       $("loginForm").addEventListener("submit", function (ev) {
         ev.preventDefault();
         var u = $("loginUser").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         var p = $("loginPass").value;
-        if (u === GATE_USER && gateHash(u + "|" + p, 49) === GATE_HASH) {
+        var d = DRIVERS[u];
+        if (d && gateHash(u + "|" + p, 49) === d.hash) {
+          driver = d;
           loggedIn = true;
+          $("driverName").textContent = d.name;
+          $("driverUnit").textContent = d.unitLine;
+          $("driverPlate").textContent = d.plate;
           $("loginError").className = "login-error";
           $("loginView").classList.add("hidden");
           $("appView").classList.remove("hidden");
@@ -431,6 +456,7 @@
           return;
         }
         loggedIn = false;
+        driver = null;
         $("appView").classList.add("hidden");
         $("loginView").classList.remove("hidden");
         $("loginPass").value = "";
@@ -486,13 +512,36 @@
       });
 
       /* ================= Carga del día ================= */
+      /* Reparto por unidad: entre semana la Sprinter hace la entrada del
+         turno 22:00–06:00 y la salida del turno 14:00–22:00 (22:15); el
+         taxi hace las otras cuatro patas (incl. la salida 06:15). El fin
+         de semana la Sprinter hace los tres turnos y el taxi descansa. */
+      function legForDriver(turno, tipo, fecha) {
+        if (!driver) { return true; }
+        var dow = new Date(fecha + "T12:00:00").getDay(); // 0 = domingo, 6 = sábado
+        var finde = (dow === 0 || dow === 6);
+        var sprinterLeg = (turno === "22:00-06:00" && tipo === "ENTRADA")
+          || (turno === "14:00-22:00" && tipo === "SALIDA");
+        if (driver.unitKey === "sprinter") {
+          return finde ? true : sprinterLeg;
+        }
+        return finde ? false : !sprinterLeg;
+      }
+      function emptyDayMsg(fecha) {
+        var dow = new Date(fecha + "T12:00:00").getDay();
+        if (driver && driver.unitKey === "taxi" && (dow === 0 || dow === 6)) {
+          return "Sin recorridos este día: el fin de semana los tres turnos los cubre la Sprinter de Vicente.";
+        }
+        return "Sin programación cargada para este día.";
+      }
       function loadDay(fecha) {
         var box = $("dayContent");
         box.innerHTML = '<div class="loading">Cargando la programación del día…</div>';
         fetchProgramacion(fecha).then(function (rows) {
-          if (!rows || !rows.length) {
+          rows = (rows || []).filter(function (r) { return legForDriver(r.turno, r.tipo, fecha); });
+          if (!rows.length) {
             state.groups = [];
-            box.innerHTML = '<div class="empty">Sin programación cargada para este día.</div>';
+            box.innerHTML = '<div class="empty">' + esc(emptyDayMsg(fecha)) + '</div>';
             return;
           }
           var groups = [], byKey = {};
@@ -616,6 +665,10 @@
         watchId: null, gpsTimer: null, clockTimer: null, wakeLock: null
       };
 
+      function unitTag() {
+        return driver ? " · Unidad " + driver.plate + " (" + driver.name + ")" : "";
+      }
+
       function getPosition(timeoutMs) {
         return new Promise(function (resolve) {
           if (!("geolocation" in navigator)) { resolve(null); return; }
@@ -646,7 +699,7 @@
           insertEvento({
             fecha: trip.fecha, turno: trip.turno, tipo_evento: "INICIO", usuario: null,
             lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, km: 0,
-            nota: g.tipo + (pos ? "" : " · sin señal GPS al inicio")
+            nota: g.tipo + unitTag() + (pos ? "" : " · sin señal GPS al inicio")
           });
 
           startWatch();
@@ -699,7 +752,8 @@
           insertEvento({
             fecha: trip.fecha, turno: trip.turno, tipo_evento: "GPS", usuario: null,
             lat: p ? p.lat : null, lng: p ? p.lng : null,
-            km: Math.round(trip.km * 1000) / 1000, nota: null
+            km: Math.round(trip.km * 1000) / 1000,
+            nota: driver ? "Unidad " + driver.plate + " (" + driver.name + ")" : null
           });
           updateLivePanel();
           updateSosLink();
@@ -723,7 +777,7 @@
             lat: p ? p.lat : null, lng: p ? p.lng : null,
             km: Math.round(trip.km * 1000) / 1000,
             nota: (planta ? "Llegada a Planta Audi" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"))
-              + " · hora programada " + (s.hora_programada || "—")
+              + " · hora programada " + (s.hora_programada || "—") + unitTag()
           }).then(function (ok) {
             doneStops[s.id] = horaAhora();
             renderDay();
@@ -741,7 +795,7 @@
         insertEvento({
           fecha: trip.fecha, turno: trip.turno, tipo_evento: "CIERRE", usuario: null,
           lat: p ? p.lat : null, lng: p ? p.lng : null, km: kmTotal,
-          nota: "Cierre de recorrido " + g.tipo + " · km totales " + kmTotal.toFixed(2)
+          nota: "Cierre de recorrido " + g.tipo + unitTag() + " · km totales " + kmTotal.toFixed(2)
         });
         stopTracking();
         document.body.classList.remove("has-sosbar");
@@ -804,7 +858,10 @@
 
       function updateSosLink() {
         var a = $("sosBtn");
-        var msg = "SOS · Necesito ayuda. Soy Carlos Ferman, taxi MG5 rojo placas UDT635B, servicio Tata (TCS).";
+        var who = driver
+          ? (driver.name + ", " + driver.sosUnit + " placas " + driver.plate)
+          : "Carlos Ferman, taxi MG5 rojo placas UDT635B";
+        var msg = "SOS · Necesito ayuda. Soy " + who + ", servicio Tata (TCS).";
         if (trip.lastPos) {
           msg += " Mi ubicación: " + mapsLink(trip.lastPos.lat.toFixed(6), trip.lastPos.lng.toFixed(6));
         } else {
