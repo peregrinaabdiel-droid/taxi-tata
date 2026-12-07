@@ -170,7 +170,9 @@
       .gps-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: 0 0 auto; }
       .gps-dot.bad { background: var(--danger); }
       .gps-dot.wait { background: var(--accent); }
-      .btn-close-trip { width: 100%; margin-top: 12px; background: var(--danger); color: #fff; font-size: 17px; min-height: 54px; }
+      .close-row { display: none; padding: 0 16px 16px; }
+      .trip.active .close-row { display: block; }
+      .btn-close-trip { width: 100%; background: var(--danger); color: #fff; font-size: 17px; min-height: 54px; }
       @media (prefers-color-scheme: dark) { .btn-close-trip { color: #1c0b09; background: #e0655a; } }
 
       .start-row { padding: 0 16px 14px; }
@@ -592,10 +594,8 @@
             + '<div class="live-stat"><b class="lp-time">00:00</b><span>tiempo</span></div>'
             + '<div class="live-stat"><b class="lp-done">0/' + g.stops.length + '</b><span>paradas</span></div>'
             + '</div>'
-            + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>'
-            + '<button class="btn btn-close-trip" type="button">Cerrar recorrido</button>';
+            + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>';
           card.appendChild(live);
-          live.querySelector(".btn-close-trip").addEventListener("click", function () { closeTrip(g); });
 
           var startRow = document.createElement("div");
           startRow.className = "start-row";
@@ -614,6 +614,17 @@
             ul.appendChild(renderStop(g, s, i));
           });
           card.appendChild(ul);
+
+          var closeRow = document.createElement("div");
+          closeRow.className = "close-row";
+          var closeBtn = document.createElement("button");
+          closeBtn.type = "button";
+          closeBtn.className = "btn btn-close-trip";
+          closeBtn.textContent = "Terminar recorrido";
+          closeBtn.addEventListener("click", function () { closeTrip(g); });
+          closeRow.appendChild(closeBtn);
+          card.appendChild(closeRow);
+
           box.appendChild(card);
         });
         updateLivePanel();
