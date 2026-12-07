@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Taxi Tata TCS — Taxista</title>
+    <style>
+      :root {
+        --bg: #eceff1;
+        --panel: #ffffff;
+        --panel-2: #f4f6f7;
+        --ink: #16222c;
+        --ink-soft: #4c5d68;
+        --line: #d3dade;
+        --accent: #e8a100;
+        --accent-ink: #231a00;
+        --accent-soft: #fdf3d7;
+        --ok: #1c7c43;
+        --ok-soft: #e2f3e8;
+        --danger: #c62f2f;
+        --danger-soft: #fbe7e7;
+        --btn-dark: #1d2f3d;
+        --btn-dark-ink: #ffffff;
+        --shadow: 0 1px 3px rgba(16, 34, 44, .14);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d141a;
+          --panel: #16212b;
+          --panel-2: #1c2a36;
+          --ink: #eef3f6;
+          --ink-soft: #9db0bd;
+          --line: #2b3d4b;
+          --accent: #f2b705;
+          --accent-ink: #231a00;
+          --accent-soft: #3a2f08;
+          --ok: #4cc38a;
+          --ok-soft: #123526;
+          --danger: #ff6b5e;
+          --danger-soft: #3d1a16;
+          --btn-dark: #e8eef2;
+          --btn-dark-ink: #16222c;
+          --shadow: 0 1px 3px rgba(0, 0, 0, .5);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.4;
+      }
+      button, input, select { font: inherit; }
+      button, [role="button"], select, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      .wrap { max-width: 560px; margin: 0 auto; padding: 14px 14px 28px; }
+      body.has-sosbar .wrap { padding-bottom: 96px; }
+
+      /* ---------- Login ---------- */
+      .login-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        padding: 26px 22px 22px;
+        margin-top: 8vh;
+      }
+      .login-badge {
+        display: inline-block;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 800;
+        letter-spacing: .04em;
+        font-size: 13px;
+        padding: 5px 10px;
+        border-radius: 6px;
+        text-transform: uppercase;
+      }
+      .login-card h1 { font-size: 26px; margin: 14px 0 4px; line-height: 1.15; }
+      .login-card p.sub { margin: 0 0 20px; color: var(--ink-soft); font-size: 15px; }
+      .field { margin-bottom: 14px; }
+      .field label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+      .field input {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1.5px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel-2);
+        color: var(--ink);
+        font-size: 17px;
+      }
+      .field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        border: 0; border-radius: 10px; cursor: pointer;
+        font-weight: 700; text-decoration: none; text-align: center;
+        padding: 10px 16px; min-height: 48px;
+      }
+      .btn:active { transform: translateY(1px); }
+      .btn[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
+      .btn-accent { background: var(--accent); color: var(--accent-ink); width: 100%; font-size: 18px; min-height: 56px; }
+      .btn-dark { background: var(--btn-dark); color: var(--btn-dark-ink); }
+      .btn-ghost { background: var(--panel-2); color: var(--ink); border: 1.5px solid var(--line); }
+      .login-error {
+        display: none; background: var(--danger-soft); color: var(--danger);
+        border-radius: 8px; padding: 10px 12px; font-weight: 600; font-size: 14px; margin-bottom: 14px;
+      }
+      .login-error.show { display: block; }
+
+      /* ---------- App header ---------- */
+      .driver-line {
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+        padding: 10px 14px; box-shadow: var(--shadow); margin-bottom: 14px;
+      }
+      .driver-line .who { flex: 1 1 auto; min-width: 180px; }
+      .driver-line .who b { font-size: 16px; }
+      .driver-line .who span { display: block; color: var(--ink-soft); font-size: 13px; }
+      .plate {
+        background: var(--accent); color: var(--accent-ink); font-weight: 800;
+        border-radius: 6px; padding: 4px 9px; font-size: 14px; letter-spacing: .03em; white-space: nowrap;
+      }
+      .logout { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+
+      /* ---------- Day selector ---------- */
+      .daybar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; scrollbar-width: none; }
+      .daybar::-webkit-scrollbar { display: none; }
+      .day-chip {
+        flex: 0 0 auto; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink);
+        border-radius: 10px; padding: 8px 13px; cursor: pointer; text-align: center; min-height: 52px;
+      }
+      .day-chip b { display: block; font-size: 16px; line-height: 1.1; }
+      .day-chip span { font-size: 12px; color: var(--ink-soft); }
+      .day-chip.sel { background: var(--btn-dark); color: var(--btn-dark-ink); border-color: var(--btn-dark); }
+      .day-chip.sel span { color: inherit; opacity: .75; }
+      .day-chip.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+      .date-row { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
+      .date-row label { font-size: 14px; color: var(--ink-soft); font-weight: 600; }
+      .date-row input {
+        padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 9px;
+        background: var(--panel); color: var(--ink); font-size: 16px;
+      }
+
+      /* ---------- Recorrido cards ---------- */
+      .trip {
+        background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+        box-shadow: var(--shadow); margin-bottom: 18px; overflow: hidden;
+      }
+      .trip-head { padding: 14px 16px 10px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+      .trip-kind {
+        font-weight: 800; font-size: 13px; letter-spacing: .06em; padding: 4px 9px; border-radius: 6px;
+      }
+      .kind-in { background: var(--accent-soft); color: var(--ink); border: 1px solid var(--accent); }
+      .kind-out { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); }
+      .trip-head h2 { font-size: 19px; margin: 0; }
+      .trip-head .count { color: var(--ink-soft); font-size: 13px; margin-left: auto; }
+
+      .live-panel {
+        margin: 0 16px 12px; background: var(--panel-2); border: 1.5px solid var(--accent);
+        border-radius: 12px; padding: 12px 14px; display: none;
+      }
+      .trip.active .live-panel { display: block; }
+      .live-grid { display: flex; gap: 18px; flex-wrap: wrap; }
+      .live-stat b { display: block; font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .live-stat span { font-size: 12px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+      .gps-line { margin-top: 8px; font-size: 13px; color: var(--ink-soft); display: flex; align-items: center; gap: 7px; }
+      .gps-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: 0 0 auto; }
+      .gps-dot.bad { background: var(--danger); }
+      .gps-dot.wait { background: var(--accent); }
+      .btn-close-trip { width: 100%; margin-top: 12px; background: var(--danger); color: #fff; font-size: 17px; min-height: 54px; }
+      @media (prefers-color-scheme: dark) { .btn-close-trip { color: #1c0b09; background: #e0655a; } }
+
+      .start-row { padding: 0 16px 14px; }
+      .btn-start { width: 100%; font-size: 18px; min-height: 58px; }
+      .trip.active .start-row { display: none; }
+
+      .stops { list-style: none; margin: 0; padding: 0 16px 16px; }
+      .stop {
+        display: flex; gap: 12px; padding: 13px 0; border-top: 1px solid var(--line);
+      }
+      .stop-num {
+        flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+        background: var(--panel-2); border: 1.5px solid var(--line);
+        display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px;
+        margin-top: 2px;
+      }
+      .stop.done .stop-num { background: var(--ok); border-color: var(--ok); color: #fff; }
+      .stop-body { flex: 1 1 auto; min-width: 0; }
+      .stop-name { font-size: 18px; font-weight: 700; line-height: 1.25; }
+      .stop.planta .stop-name { letter-spacing: .02em; }
+      .stop-meta { color: var(--ink-soft); font-size: 14px; margin-top: 2px; }
+      .stop-meta .sched { font-weight: 700; color: var(--ink); }
+      .stop-done-note { color: var(--ok); font-weight: 700; font-size: 14px; margin-top: 3px; }
+      .stop-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+      .btn-maps {
+        background: var(--panel-2); color: var(--ink); border: 1.5px solid var(--line);
+        min-height: 48px; padding: 8px 14px; font-size: 15px;
+      }
+      .btn-board { background: var(--accent); color: var(--accent-ink); min-height: 52px; padding: 10px 18px; font-size: 16px; flex: 1 1 150px; }
+      .btn-board.planta-btn { background: var(--btn-dark); color: var(--btn-dark-ink); }
+      .stop.done .btn-board { display: none; }
+
+      .empty, .loading, .load-error {
+        background: var(--panel); border: 1px dashed var(--line); border-radius: 12px;
+        padding: 26px 18px; text-align: center; color: var(--ink-soft); font-size: 16px;
+      }
+      .load-error { color: var(--danger); border-color: var(--danger); }
+      .load-error .btn { margin-top: 12px; }
+
+      .gps-note { font-size: 13px; color: var(--ink-soft); text-align: center; margin: 4px 6px 0; }
+
+      /* ---------- SOS bar ---------- */
+      .sosbar {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+        background: var(--panel); border-top: 1.5px solid var(--line);
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+        display: none; gap: 10px;
+      }
+      body.has-sosbar .sosbar { display: flex; }
+      .sosbar a { flex: 1 1 0; min-height: 58px; font-size: 17px; border-radius: 12px; }
+      .btn-sos { background: var(--danger); color: #fff; }
+      @media (prefers-color-scheme: dark) { .btn-sos { background: #e0655a; color: #1c0b09; } }
+      .btn-call { background: var(--ok); color: #fff; }
+      @media (prefers-color-scheme: dark) { .btn-call { background: #2f9e63; color: #08130c; } }
+
+      /* ---------- Toast ---------- */
+      .toast {
+        position: fixed; left: 50%; transform: translateX(-50%) translateY(20px);
+        bottom: 22px; z-index: 60; background: var(--btn-dark); color: var(--btn-dark-ink);
+        padding: 12px 18px; border-radius: 10px; font-weight: 600; font-size: 15px;
+        opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+        max-width: min(92vw, 480px); text-align: center; box-shadow: var(--shadow);
+      }
+      body.has-sosbar .toast { bottom: 96px; }
+      .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+      .toast.err { background: var(--danger); color: #fff; }
+
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+
+      <!-- ============ LOGIN ============ -->
+      <section id="loginView">
+        <div class="login-card">
+          <span class="login-badge">Taxi · Tata TCS</span>
+          <h1>App del taxista</h1>
+          <p class="sub">Entra con tu unidad y tu contraseña para ver los usuarios de hoy.</p>
+          <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
+          <form id="loginForm" autocomplete="off">
+            <div class="field">
+              <label for="loginUser">Usuario (placas de la unidad, sin guiones)</label>
+              <input id="loginUser" type="text" inputmode="text" autocapitalize="characters" placeholder="UDT635B" required />
+            </div>
+            <div class="field">
+              <label for="loginPass">Contraseña</label>
+              <input id="loginPass" type="password" placeholder="Tu contraseña" required />
+            </div>
+            <button class="btn btn-accent" type="submit">Entrar</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ============ APP ============ -->
+      <section id="appView" class="hidden">
+        <div class="driver-line">
+          <div class="who">
+            <b>Carlos Ferman</b>
+            <span>MG5 rojo · Tata (TCS) — Planta Audi</span>
+          </div>
+          <span class="plate">UDT635B</span>
+          <button class="btn btn-ghost logout" id="logoutBtn" type="button">Salir</button>
+        </div>
+
+        <div class="daybar" id="daybar" role="tablist" aria-label="Día de la semana 49"></div>
+        <div class="date-row">
+          <label for="dateInput">Otro día:</label>
+          <input type="date" id="dateInput" />
+        </div>
+
+        <div id="dayContent">
+          <div class="loading">Cargando la programación del día…</div>
+        </div>
+
+        <p class="gps-note">Durante un recorrido, tu GPS se reporta cada minuto mientras la app esté abierta en tu teléfono.</p>
+      </section>
+    </main>
+
+    <!-- ============ SOS BAR ============ -->
+    <div class="sosbar" id="sosbar">
+      <a class="btn btn-sos" id="sosBtn" href="#" target="_blank" rel="noopener">SOS · Ayuda</a>
+      <a class="btn btn-call" href="tel:+525540986826">Llamar ahora</a>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+
+    <script>
+      "use strict";
+
+      /* ================= Supabase ================= */
+      var SB_URL = "https://chbvnilcncarxzultyxr.supabase.co";
+      var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNoYnZuaWxjbmNhcnh6dWx0eXhyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2NTI3MjQsImV4cCI6MjExMjIyODcyNH0.gaWlERFyJW5VDmix8mv0Fz5mX0RgtdNy1glIjpDlkKM";
+      var WA_NUMBER = "5215540986826";
+
+      function sbHeaders(extra) {
+        var h = {
+          "apikey": SB_KEY,
+          "Authorization": "Bearer " + SB_KEY,
+          "Content-Type": "application/json"
+        };
+        if (extra) { for (var k in extra) { h[k] = extra[k]; } }
+        return h;
+      }
+
+      function fetchProgramacion(fecha) {
+        var url = SB_URL + "/rest/v1/programacion?select=id,fecha,turno,tipo,orden,usuario,hora_programada,lat,lng"
+          + "&fecha=eq." + encodeURIComponent(fecha)
+          + "&order=turno.asc,tipo.asc,orden.asc";
+        return fetch(url, { headers: sbHeaders() }).then(function (r) {
+          if (!r.ok) { throw new Error("HTTP " + r.status); }
+          return r.json();
+        });
+      }
+
+      var pendingEvents = [];
+      function insertEvento(row) {
+        return fetch(SB_URL + "/rest/v1/eventos", {
+          method: "POST",
+          headers: sbHeaders({ "Prefer": "return=minimal" }),
+          body: JSON.stringify(row)
+        }).then(function (r) {
+          if (!r.ok) { throw new Error("HTTP " + r.status); }
+          flushPending();
+          return true;
+        }).catch(function () {
+          pendingEvents.push(row);
+          return false;
+        });
+      }
+      function flushPending() {
+        if (!pendingEvents.length) { return; }
+        var queue = pendingEvents.slice();
+        pendingEvents = [];
+        queue.forEach(function (row) {
+          fetch(SB_URL + "/rest/v1/eventos", {
+            method: "POST",
+            headers: sbHeaders({ "Prefer": "return=minimal" }),
+            body: JSON.stringify(row)
+          }).catch(function () { pendingEvents.push(row); });
+        });
+      }
+
+      /* ================= Utilidades ================= */
+      function $(id) { return document.getElementById(id); }
+      function esc(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+      function pad2(n) { return (n < 10 ? "0" : "") + n; }
+      function fechaStr(d) {
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+      }
+      function horaAhora() {
+        var d = new Date();
+        return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+      }
+      function horaSeg() {
+        var d = new Date();
+        return pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+      }
+      function haversineKm(a, b) {
+        var R = 6371, rad = Math.PI / 180;
+        var dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+        var s = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+          + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+      }
+      function mapsLink(lat, lng) {
+        return "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng;
+      }
+      var toastTimer = null;
+      function toast(msg, isErr) {
+        var t = $("toast");
+        t.textContent = msg;
+        t.className = "toast show" + (isErr ? " err" : "");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.className = "toast"; }, 3400);
+      }
+
+      /* ================= Login =================
+         Candado ligero de herramienta interna (lo pidió así el dueño):
+         la contraseña NO viaja en claro en el código; se compara solo su
+         huella. La protección real de los datos vive en las políticas de
+         la base (Supabase), no en esta pantalla. */
+      function gateHash(str, seed) {
+        var h1 = 0xdeadbeef ^ (seed | 0), h2 = 0x41c6ce57 ^ (seed | 0);
+        for (var i = 0, ch; i < str.length; i++) {
+          ch = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (h2 >>> 0).toString(16) + "-" + (h1 >>> 0).toString(16);
+      }
+      var GATE_USER = "UDT635B";
+      var GATE_HASH = "8695d4d6-8d7f20e7";
+      var loggedIn = false;
+      $("loginForm").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var u = $("loginUser").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        var p = $("loginPass").value;
+        if (u === GATE_USER && gateHash(u + "|" + p, 49) === GATE_HASH) {
+          loggedIn = true;
+          $("loginError").className = "login-error";
+          $("loginView").classList.add("hidden");
+          $("appView").classList.remove("hidden");
+          loadDay(state.fecha);
+        } else {
+          $("loginError").className = "login-error show";
+        }
+      });
+      $("logoutBtn").addEventListener("click", function () {
+        if (trip.active) {
+          toast("Cierra el recorrido antes de salir.", true);
+          return;
+        }
+        loggedIn = false;
+        $("appView").classList.add("hidden");
+        $("loginView").classList.remove("hidden");
+        $("loginPass").value = "";
+      });
+
+      /* ================= Días (Semana 49) ================= */
+      var WEEK = [
+        { fecha: "2026-12-07", dow: "Lun", num: "7" },
+        { fecha: "2026-12-08", dow: "Mar", num: "8" },
+        { fecha: "2026-12-09", dow: "Mié", num: "9" },
+        { fecha: "2026-12-10", dow: "Jue", num: "10" },
+        { fecha: "2026-12-11", dow: "Vie", num: "11" },
+        { fecha: "2026-12-12", dow: "Sáb", num: "12" },
+        { fecha: "2026-12-13", dow: "Dom", num: "13" }
+      ];
+      var DOW_FULL = { "2026-12-07": "Lunes 7", "2026-12-08": "Martes 8", "2026-12-09": "Miércoles 9",
+        "2026-12-10": "Jueves 10", "2026-12-11": "Viernes 11", "2026-12-12": "Sábado 12", "2026-12-13": "Domingo 13" };
+
+      var todayStr = fechaStr(new Date());
+      var state = {
+        fecha: WEEK.some(function (d) { return d.fecha === todayStr; }) ? todayStr : "2026-12-07",
+        groups: [] // [{key, turno, tipo, stops:[...]}]
+      };
+      var doneStops = {}; // programacion.id -> "HH:MM"
+
+      function buildDaybar() {
+        var bar = $("daybar");
+        bar.innerHTML = "";
+        WEEK.forEach(function (d) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "day-chip" + (d.fecha === state.fecha ? " sel" : "") + (d.fecha === todayStr ? " today" : "");
+          b.innerHTML = "<b>" + d.num + "</b><span>" + d.dow + "</span>";
+          b.setAttribute("aria-label", (DOW_FULL[d.fecha] || d.fecha) + " de diciembre");
+          b.addEventListener("click", function () { selectFecha(d.fecha); });
+          bar.appendChild(b);
+        });
+        $("dateInput").value = state.fecha;
+      }
+      function selectFecha(f) {
+        if (trip.active) {
+          toast("Cierra el recorrido antes de cambiar de día.", true);
+          buildDaybar();
+          return;
+        }
+        state.fecha = f;
+        doneStops = {};
+        buildDaybar();
+        loadDay(f);
+      }
+      $("dateInput").addEventListener("change", function () {
+        if (this.value) { selectFecha(this.value); }
+      });
+
+      /* ================= Carga del día ================= */
+      function loadDay(fecha) {
+        var box = $("dayContent");
+        box.innerHTML = '<div class="loading">Cargando la programación del día…</div>';
+        fetchProgramacion(fecha).then(function (rows) {
+          if (!rows || !rows.length) {
+            state.groups = [];
+            box.innerHTML = '<div class="empty">Sin programación cargada para este día.</div>';
+            return;
+          }
+          var groups = [], byKey = {};
+          rows.forEach(function (r) {
+            var key = r.turno + "|" + r.tipo;
+            if (!byKey[key]) {
+              byKey[key] = { key: key, turno: r.turno, tipo: r.tipo, stops: [] };
+              groups.push(byKey[key]);
+            }
+            byKey[key].stops.push(r);
+          });
+          state.groups = groups;
+          renderDay();
+        }).catch(function () {
+          box.innerHTML = '<div class="load-error">No se pudo cargar la programación. Revisa tu conexión e inténtalo de nuevo.'
+            + '<br><button class="btn btn-dark" type="button" id="retryBtn">Reintentar</button></div>';
+          $("retryBtn").addEventListener("click", function () { loadDay(state.fecha); });
+        });
+      }
+
+      function isPlanta(usuario) {
+        return String(usuario || "").toUpperCase().indexOf("PLANTA AUDI") === 0;
+      }
+      function turnoBonito(t) { return String(t || "").replace("-", " – "); }
+
+      function renderDay() {
+        var box = $("dayContent");
+        box.innerHTML = "";
+        state.groups.forEach(function (g) {
+          var card = document.createElement("article");
+          card.className = "trip" + (trip.active && trip.groupKey === g.key ? " active" : "");
+          card.id = "trip-" + cssId(g.key);
+
+          var usuarios = g.stops.filter(function (s) { return !isPlanta(s.usuario); }).length;
+          var head = document.createElement("div");
+          head.className = "trip-head";
+          head.innerHTML =
+            '<span class="trip-kind ' + (g.tipo === "ENTRADA" ? "kind-in" : "kind-out") + '">' + esc(g.tipo) + '</span>'
+            + '<h2>Turno ' + esc(turnoBonito(g.turno)) + '</h2>'
+            + '<span class="count">' + usuarios + (usuarios === 1 ? " usuario" : " usuarios") + '</span>';
+          card.appendChild(head);
+
+          var live = document.createElement("div");
+          live.className = "live-panel";
+          live.innerHTML =
+            '<div class="live-grid">'
+            + '<div class="live-stat"><b class="lp-km">0.00</b><span>km recorridos</span></div>'
+            + '<div class="live-stat"><b class="lp-time">00:00</b><span>tiempo</span></div>'
+            + '<div class="live-stat"><b class="lp-done">0/' + g.stops.length + '</b><span>paradas</span></div>'
+            + '</div>'
+            + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>'
+            + '<button class="btn btn-close-trip" type="button">Cerrar recorrido</button>';
+          card.appendChild(live);
+          live.querySelector(".btn-close-trip").addEventListener("click", function () { closeTrip(g); });
+
+          var startRow = document.createElement("div");
+          startRow.className = "start-row";
+          var startBtn = document.createElement("button");
+          startBtn.type = "button";
+          startBtn.className = "btn btn-dark btn-start";
+          startBtn.textContent = "Iniciar recorrido";
+          if (trip.active && trip.groupKey !== g.key) { startBtn.disabled = true; }
+          startBtn.addEventListener("click", function () { startTrip(g); });
+          startRow.appendChild(startBtn);
+          card.appendChild(startRow);
+
+          var ul = document.createElement("ul");
+          ul.className = "stops";
+          g.stops.forEach(function (s, i) {
+            ul.appendChild(renderStop(g, s, i));
+          });
+          card.appendChild(ul);
+          box.appendChild(card);
+        });
+        updateLivePanel();
+      }
+
+      function cssId(key) { return key.replace(/[^a-zA-Z0-9]+/g, "-"); }
+
+      function renderStop(g, s, i) {
+        var li = document.createElement("li");
+        var planta = isPlanta(s.usuario);
+        var doneAt = doneStops[s.id];
+        li.className = "stop" + (planta ? " planta" : "") + (doneAt ? " done" : "");
+        li.id = "stop-" + s.id;
+
+        var verb = g.tipo === "SALIDA" ? "Bajó" : "Subió";
+        var html =
+          '<div class="stop-num">' + (doneAt ? "✓" : (i + 1)) + '</div>'
+          + '<div class="stop-body">'
+          + '<div class="stop-name">' + esc(s.usuario) + '</div>'
+          + '<div class="stop-meta">Hora programada: <span class="sched">' + esc(s.hora_programada || "—") + '</span></div>';
+        if (doneAt) {
+          html += '<div class="stop-done-note">' + (planta ? "Llegada registrada" : verb + " a las") + " " + esc(doneAt) + '</div>';
+        }
+        html += '<div class="stop-actions">';
+        if (s.lat != null && s.lng != null) {
+          html += '<a class="btn btn-maps" target="_blank" rel="noopener" href="' + esc(mapsLink(s.lat, s.lng)) + '">Abrir en Maps</a>';
+        }
+        if (!doneAt) {
+          if (planta) {
+            html += '<button class="btn btn-board planta-btn" type="button">Llegué a planta</button>';
+          } else {
+            html += '<button class="btn btn-board" type="button">' + (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario") + '</button>';
+          }
+        }
+        html += '</div></div>';
+        li.innerHTML = html;
+
+        var btn = li.querySelector(".btn-board");
+        if (btn) {
+          btn.addEventListener("click", function () { markStop(g, s, planta, btn); });
+        }
+        return li;
+      }
+
+      /* ================= Recorrido / GPS ================= */
+      var trip = {
+        active: false, groupKey: null, fecha: null, turno: null, tipo: null,
+        startedAt: null, km: 0, lastPos: null, lastFixAt: null,
+        watchId: null, gpsTimer: null, clockTimer: null, wakeLock: null
+      };
+
+      function getPosition(timeoutMs) {
+        return new Promise(function (resolve) {
+          if (!("geolocation" in navigator)) { resolve(null); return; }
+          navigator.geolocation.getCurrentPosition(
+            function (pos) {
+              resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy });
+            },
+            function () { resolve(null); },
+            { enableHighAccuracy: true, timeout: timeoutMs || 10000, maximumAge: 15000 }
+          );
+        });
+      }
+
+      function startTrip(g) {
+        if (trip.active) { toast("Ya hay un recorrido en curso. Ciérralo primero.", true); return; }
+        toast("Iniciando recorrido… pidiendo tu ubicación.");
+        getPosition(12000).then(function (pos) {
+          trip.active = true;
+          trip.groupKey = g.key;
+          trip.fecha = state.fecha;
+          trip.turno = g.turno;
+          trip.tipo = g.tipo;
+          trip.startedAt = Date.now();
+          trip.km = 0;
+          trip.lastPos = pos;
+          trip.lastFixAt = pos ? Date.now() : null;
+
+          insertEvento({
+            fecha: trip.fecha, turno: trip.turno, tipo_evento: "INICIO", usuario: null,
+            lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, km: 0,
+            nota: g.tipo + (pos ? "" : " · sin señal GPS al inicio")
+          });
+
+          startWatch();
+          trip.gpsTimer = setInterval(reportGPS, 60000);
+          trip.clockTimer = setInterval(updateLivePanel, 1000);
+          requestWakeLock();
+          document.body.classList.add("has-sosbar");
+          updateSosLink();
+          renderDay();
+          if (pos) { toast("Recorrido iniciado. Buen viaje."); }
+          else { toast("Recorrido iniciado. Sin señal GPS todavía: se activará en cuanto haya señal.", true); }
+        });
+      }
+
+      function startWatch() {
+        if (!("geolocation" in navigator)) { return; }
+        trip.watchId = navigator.geolocation.watchPosition(
+          function (pos) {
+            var p = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+            if (p.acc && p.acc > 120) { return; } // fix demasiado impreciso
+            if (trip.lastPos) {
+              var d = haversineKm(trip.lastPos, p);
+              var dt = (Date.now() - (trip.lastFixAt || Date.now())) / 3600000;
+              var speed = dt > 0 ? d / dt : 0;
+              if (d >= 0.008 && speed <= 170) { trip.km += d; }
+              else if (d < 0.008) { /* ruido GPS, no suma */ }
+              else { /* salto imposible, se ignora */ }
+            }
+            trip.lastPos = p;
+            trip.lastFixAt = Date.now();
+            updateLivePanel();
+            updateSosLink();
+          },
+          function () { updateLivePanel(); },
+          { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+        );
+      }
+
+      function reportGPS() {
+        getPosition(10000).then(function (pos) {
+          var p = pos || trip.lastPos;
+          if (pos) {
+            if (trip.lastPos) {
+              var d = haversineKm(trip.lastPos, pos);
+              if (d >= 0.008 && d < 5) { trip.km += d; }
+            }
+            trip.lastPos = pos;
+            trip.lastFixAt = Date.now();
+          }
+          insertEvento({
+            fecha: trip.fecha, turno: trip.turno, tipo_evento: "GPS", usuario: null,
+            lat: p ? p.lat : null, lng: p ? p.lng : null,
+            km: Math.round(trip.km * 1000) / 1000, nota: null
+          });
+          updateLivePanel();
+          updateSosLink();
+        });
+      }
+
+      function markStop(g, s, planta, btn) {
+        if (!trip.active || trip.groupKey !== g.key) {
+          toast("Primero toca «Iniciar recorrido» en este turno.", true);
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = "Registrando…";
+        getPosition(8000).then(function (pos) {
+          var p = pos || trip.lastPos;
+          if (pos) { trip.lastPos = pos; trip.lastFixAt = Date.now(); }
+          insertEvento({
+            fecha: trip.fecha, turno: trip.turno,
+            tipo_evento: planta ? "LLEGO_PLANTA" : "SUBIO",
+            usuario: s.usuario,
+            lat: p ? p.lat : null, lng: p ? p.lng : null,
+            km: Math.round(trip.km * 1000) / 1000,
+            nota: (planta ? "Llegada a Planta Audi" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"))
+              + " · hora programada " + (s.hora_programada || "—")
+          }).then(function (ok) {
+            doneStops[s.id] = horaAhora();
+            renderDay();
+            toast(planta ? "Llegada a planta registrada a las " + doneStops[s.id] + "."
+              : (g.tipo === "SALIDA" ? "Bajada registrada: " : "Subida registrada: ") + s.usuario + "."
+              + (ok ? "" : " (se enviará al recuperar conexión)"));
+          });
+        });
+      }
+
+      function closeTrip(g) {
+        if (!trip.active) { return; }
+        var kmTotal = Math.round(trip.km * 1000) / 1000;
+        var p = trip.lastPos;
+        insertEvento({
+          fecha: trip.fecha, turno: trip.turno, tipo_evento: "CIERRE", usuario: null,
+          lat: p ? p.lat : null, lng: p ? p.lng : null, km: kmTotal,
+          nota: "Cierre de recorrido " + g.tipo + " · km totales " + kmTotal.toFixed(2)
+        });
+        stopTracking();
+        document.body.classList.remove("has-sosbar");
+        renderDay();
+        toast("Recorrido cerrado. Km totales: " + kmTotal.toFixed(2) + ".");
+      }
+
+      function stopTracking() {
+        if (trip.watchId != null && "geolocation" in navigator) {
+          navigator.geolocation.clearWatch(trip.watchId);
+        }
+        clearInterval(trip.gpsTimer);
+        clearInterval(trip.clockTimer);
+        if (trip.wakeLock) {
+          try { trip.wakeLock.release(); } catch (e) {}
+          trip.wakeLock = null;
+        }
+        trip.active = false; trip.watchId = null; trip.gpsTimer = null; trip.clockTimer = null;
+      }
+
+      function requestWakeLock() {
+        if (!("wakeLock" in navigator)) { return; }
+        navigator.wakeLock.request("screen").then(function (wl) {
+          trip.wakeLock = wl;
+        }).catch(function () {});
+      }
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" && trip.active && !trip.wakeLock) {
+          requestWakeLock();
+        }
+        if (document.visibilityState === "visible") { flushPending(); }
+      });
+
+      /* ================= Panel en vivo / SOS ================= */
+      function updateLivePanel() {
+        if (!trip.active) { return; }
+        var card = $("trip-" + cssId(trip.groupKey));
+        if (!card) { return; }
+        card.querySelector(".lp-km").textContent = trip.km.toFixed(2);
+        var secs = Math.floor((Date.now() - trip.startedAt) / 1000);
+        var mm = Math.floor(secs / 60), ss = secs % 60, hh = Math.floor(mm / 60);
+        card.querySelector(".lp-time").textContent = (hh > 0 ? pad2(hh) + ":" : "") + pad2(mm % 60) + ":" + pad2(ss);
+        var g = null;
+        state.groups.forEach(function (x) { if (x.key === trip.groupKey) { g = x; } });
+        if (g) {
+          var done = g.stops.filter(function (s) { return !!doneStops[s.id]; }).length;
+          card.querySelector(".lp-done").textContent = done + "/" + g.stops.length;
+        }
+        var dot = card.querySelector(".lp-dot");
+        var txt = card.querySelector(".lp-gps");
+        if (trip.lastPos && trip.lastFixAt) {
+          var age = Math.round((Date.now() - trip.lastFixAt) / 1000);
+          dot.className = "gps-dot lp-dot" + (age > 90 ? " bad" : "");
+          txt.textContent = "GPS activo · última posición " + horaSeg() + " (" + trip.lastPos.lat.toFixed(5) + ", " + trip.lastPos.lng.toFixed(5) + ")";
+        } else {
+          dot.className = "gps-dot wait lp-dot";
+          txt.textContent = "Buscando señal GPS… permite la ubicación en tu teléfono.";
+        }
+      }
+
+      function updateSosLink() {
+        var a = $("sosBtn");
+        var msg = "SOS · Necesito ayuda. Soy Carlos Ferman, taxi MG5 rojo placas UDT635B, servicio Tata (TCS).";
+        if (trip.lastPos) {
+          msg += " Mi ubicación: " + mapsLink(trip.lastPos.lat.toFixed(6), trip.lastPos.lng.toFixed(6));
+        } else {
+          msg += " Sin señal GPS en este momento.";
+        }
+        if (trip.active) {
+          msg += " Recorrido " + trip.tipo + " turno " + trip.turno + ", " + trip.km.toFixed(2) + " km recorridos.";
+        }
+        a.href = "https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(msg);
+      }
+
+      /* ================= Arranque ================= */
+      buildDaybar();
+    </script>
+  </body>
+</html>
