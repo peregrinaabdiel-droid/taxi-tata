@@ -412,6 +412,9 @@
       }
       /* Dos unidades, un acceso por operador: usuario = placas sin
          guiones, contraseña = su apellido (solo se guarda la huella).
+         La contraseña NO distingue mayúsculas de minúsculas: se pasa a
+         mayúsculas antes de sacar la huella, y las huellas guardadas
+         corresponden a la contraseña ya en mayúsculas.
          Reparto confirmado por Hector (2026-12-07):
          - Taxi MG5 (Carlos Ferman): Lun–Vie entrada 06:00, salida del
            1.er turno (14:15), entrada 14:00 y salida del 3.er turno (06:15).
@@ -419,13 +422,13 @@
            2.º turno (22:15); Sáb–Dom hace los tres turnos. */
       var DRIVERS = {
         "UDT635B": {
-          hash: "8695d4d6-8d7f20e7", unitKey: "taxi",
+          hash: "6cb8e29f-94caa15e", unitKey: "taxi",
           name: "Carlos Ferman", plate: "UDT635B",
           unitLine: "Taxi MG5 rojo · Tata (TCS) — Planta Audi",
           sosUnit: "taxi MG5 rojo"
         },
         "81RC2V": {
-          hash: "ab5e1795-fc44f303", unitKey: "sprinter",
+          hash: "ecd8e4ae-9fc6dfcf", unitKey: "sprinter",
           name: "Vicente", plate: "81RC2V",
           unitLine: "Sprinter blanca · Eco. 10891 · Tata (TCS) — Planta Audi",
           sosUnit: "Sprinter blanca (eco. 10891)"
@@ -436,7 +439,7 @@
       $("loginForm").addEventListener("submit", function (ev) {
         ev.preventDefault();
         var u = $("loginUser").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-        var p = $("loginPass").value;
+        var p = $("loginPass").value.toUpperCase(); // sin importar mayúsculas o minúsculas
         var d = DRIVERS[u];
         if (d && gateHash(u + "|" + p, 49) === d.hash) {
           driver = d;
