@@ -362,6 +362,15 @@
       </div>
     </div>
 
+    <div class="aviso-overlay hidden" id="grupoPrompt">
+      <div class="aviso-box">
+        <div class="aviso-tag">📤 Enviar también al grupo SOS</div>
+        <div class="aviso-msg" id="grupoMsg" style="font-size:17.5px;font-weight:600"></div>
+        <button class="btn" id="grupoSend" type="button" style="background:#ffd600;color:#16222c">Enviar al grupo SOS</button>
+        <button class="btn" id="grupoCancel" type="button" style="margin-top:10px;background:transparent;color:#fff;border:1.5px solid #fff">Ahora no</button>
+      </div>
+    </div>
+
     <div class="aviso-overlay hidden" id="avisoOverlay">
       <div class="aviso-box">
         <div class="aviso-tag">📣 Aviso de tu coordinador</div>
@@ -1070,6 +1079,7 @@
               btn.disabled = false;
               btn.textContent = (planta ? "Llegué a planta" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"));
               toast("No se encuentra en la ubicación correcta: no hay señal GPS para verificar. Alerta enviada al coordinador.", true);
+              ofrecerEnvioGrupo("🚨 Alerta de ubicación: no se encuentra en la ubicación correcta · intento de marcar " + accionTxt + " de " + s.usuario + " sin señal GPS" + unitTag());
               return;
             }
             var distM = Math.round(haversineKm(p, { lat: s.lat, lng: s.lng }) * 1000);
@@ -1082,6 +1092,7 @@
               btn.disabled = false;
               btn.textContent = (planta ? "Llegué a planta" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"));
               toast("No se encuentra en la ubicación correcta: estás a " + distM + " m de la parada de " + s.usuario + ". Alerta enviada al coordinador.", true);
+              ofrecerEnvioGrupo("🚨 Alerta de ubicación: no se encuentra en la ubicación correcta · intento de marcar " + accionTxt + " de " + s.usuario + " a " + distM + " m de la parada" + unitTag() + " · Mi ubicación: " + mapsLink(p.lat.toFixed(6), p.lng.toFixed(6)));
               return;
             }
           }
@@ -1267,6 +1278,17 @@
       $("sosPanel").addEventListener("click", function (e) { if (e.target === this) { this.classList.add("hidden"); } });
 
       /* ===== SOS: el botón del grupo abre el grupo SOS (enlace directo) ===== */
+      /* ===== Enviar avisos/incidencias al grupo SOS (WhatsApp) ===== */
+      var grupoOcultarTimer = null;
+      function ofrecerEnvioGrupo(texto) {
+        $("grupoMsg").textContent = texto;
+        $("grupoSend").onclick = function () { window.location.href = "https://wa.me/?text=" + encodeURIComponent(texto); };
+        $("grupoPrompt").classList.remove("hidden");
+        clearTimeout(grupoOcultarTimer);
+        grupoOcultarTimer = setTimeout(function () { $("grupoPrompt").classList.add("hidden"); }, 25000);
+      }
+      $("grupoCancel").addEventListener("click", function () { $("grupoPrompt").classList.add("hidden"); });
+
       function reportIncident(g, tipo) {
         var activeHere = trip.active && trip.groupKey === g.key;
         var done = function (pos) {
@@ -1279,6 +1301,7 @@
             nota: "Incidencia de trayecto: " + tipo + " \u00b7 " + g.tipo + unitTag()
           }).then(function (ok) {
             toast("Incidencia registrada: " + tipo + ". El coordinador ya fue alertado." + (ok ? "" : " (se enviar\u00e1 al recuperar conexi\u00f3n)"));
+            ofrecerEnvioGrupo("\u26A0 Incidencia de trayecto: " + tipo + " \u00b7 recorrido " + g.tipo + unitTag() + (p ? " \u00b7 Mi ubicaci\u00f3n: " + mapsLink(p.lat.toFixed(6), p.lng.toFixed(6)) : " \u00b7 Sin se\u00f1al GPS"));
           });
         };
         if (activeHere && trip.lastPos) { done(trip.lastPos); }
