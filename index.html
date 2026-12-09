@@ -259,6 +259,10 @@
 <style>
   .btn-call{background:var(--ok);color:#fff}
 </style>
+<style>
+  .trip.closed{opacity:.8}
+  .closed-banner{background:var(--ok-soft);color:var(--ok);border:1.5px solid var(--ok);border-radius:10px;padding:10px 12px;font-weight:700;font-size:14.5px;margin-bottom:12px}
+</style>
 </head>
   <body>
     <main class="wrap">
@@ -345,6 +349,26 @@
           if (!r.ok) { throw new Error("HTTP " + r.status); }
           return r.json();
         });
+      }
+
+      var closedGroups = {};
+      function horaLocalStr(d) { var p = function (n) { return (n < 10 ? "0" : "") + n; }; return p(d.getHours()) + ":" + p(d.getMinutes()); }
+      function fetchCierresDia(fecha) {
+        var url = SB_URL + "/rest/v1/eventos?select=turno,nota,km,created_at"
+          + "&fecha=eq." + encodeURIComponent(fecha)
+          + "&tipo_evento=eq.CIERRE&order=created_at.asc";
+        return fetch(url, { headers: sbHeaders() }).then(function (r) {
+          if (!r.ok) { return {}; }
+          return r.json();
+        }).then(function (rows) {
+          var map = {};
+          (rows || []).forEach(function (e) {
+            var m = /Cierre de recorrido\s+(ENTRADA|SALIDA)/i.exec(String(e.nota || ""));
+            if (!m) { return; }
+            map[e.turno + "|" + m[1].toUpperCase()] = { km: e.km, hora: horaLocalStr(new Date(e.created_at)) };
+          });
+          return map;
+        }).catch(function () { return {}; });
       }
 
       var pendingEvents = [];
@@ -571,6 +595,7 @@
         }
         state.fecha = f;
         doneStops = {};
+        closedGroups = {};
         buildDaybar();
         loadDay(f);
       }
@@ -619,7 +644,9 @@
       function loadDay(fecha) {
         var box = $("dayContent");
         box.innerHTML = '<div class="loading">Cargando la programación del día…</div>';
-        fetchProgramacion(fecha).then(function (rows) {
+        Promise.all([fetchProgramacion(fecha), fetchCierresDia(fecha)]).then(function (res) {
+          var rows = res[0];
+          closedGroups = res[1] || {};
           rows = (rows || []).filter(function (r) { return legForDriver(r.turno, r.tipo, fecha); });
           if (!rows.length) {
             state.groups = [];
@@ -654,7 +681,7 @@
         box.innerHTML = "";
         state.groups.forEach(function (g) {
           var card = document.createElement("article");
-          card.className = "trip" + (trip.active && trip.groupKey === g.key ? " active" : "");
+          card.className = "trip" + (trip.active && trip.groupKey === g.key ? " active" : "") + (closedGroups[g.key] ? " closed" : "");
           card.id = "trip-" + cssId(g.key);
 
           var usuarios = g.stops.filter(function (s) { return !isPlanta(s.usuario); }).length;
@@ -665,6 +692,14 @@
             + '<h2>Turno ' + esc(turnoBonito(g.turno)) + '</h2>'
             + '<span class="count">' + usuarios + (usuarios === 1 ? " usuario" : " usuarios") + '</span>';
           card.appendChild(head);
+
+          var cerradoInfo = closedGroups[g.key] || null;
+          if (cerradoInfo) {
+            var cbanner = document.createElement("div");
+            cbanner.className = "closed-banner";
+            cbanner.textContent = "\uD83D\uDD12 Recorrido cerrado" + (cerradoInfo.hora ? " a las " + cerradoInfo.hora : "") + (cerradoInfo.km != null ? " · " + Number(cerradoInfo.km).toFixed(2) + " km" : "") + ". Ya no se puede volver a abrir.";
+            card.appendChild(cbanner);
+          }
 
           var live = document.createElement("div");
           live.className = "live-panel";
@@ -687,6 +722,7 @@
           startBtn.addEventListener("click", function () { startTrip(g); });
           startRow.appendChild(startBtn);
           card.appendChild(startRow);
+          if (cerradoInfo) { live.style.display = "none"; startRow.style.display = "none"; }
 
           var incRow = document.createElement("div");
           incRow.className = "inc-row";
@@ -790,7 +826,7 @@
             html += '<a class="btn btn-call" href="tel:+52' + telU + '">Llamar al usuario</a>';
           }
         }
-        if (!doneAt) {
+        if (!doneAt && !closedGroups[g.key]) {
           if (planta) {
             html += '<button class="btn btn-board planta-btn" type="button">Llegué a planta</button>';
           } else {
@@ -832,6 +868,7 @@
       }
 
       function startTrip(g) {
+        if (closedGroups[g.key]) { toast("Este recorrido ya fue cerrado y no se puede volver a abrir.", true); return; }
         if (trip.active) { toast("Ya hay un recorrido en curso. Ciérralo primero.", true); return; }
         toast("Iniciando recorrido… pidiendo tu ubicación.");
         getPosition(12000).then(function (pos) {
@@ -946,6 +983,7 @@
           lat: p ? p.lat : null, lng: p ? p.lng : null, km: kmTotal,
           nota: "Cierre de recorrido " + g.tipo + unitTag() + " · km totales " + kmTotal.toFixed(2)
         });
+        closedGroups[g.key] = { km: kmTotal, hora: horaLocalStr(new Date()) };
         stopTracking();
         document.body.classList.remove("has-sosbar");
         renderDay();
