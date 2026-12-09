@@ -1031,6 +1031,7 @@
             }
             trip.lastPos = p;
             trip.lastFixAt = Date.now();
+            trip.pts = trip.pts || []; if (trip.pts.length < 800) { trip.pts.push(p); }
             updateLivePanel();
             updateSosLink();
           },
@@ -1045,10 +1046,13 @@
           if (pos) {
             if (trip.lastPos) {
               var d = haversineKm(trip.lastPos, pos);
-              if (d >= 0.008 && d < 5) { trip.km += d; }
+              var dtR = (Date.now() - (trip.lastFixAt || Date.now())) / 3600000;
+              var velR = dtR > 0 ? d / dtR : 0;
+              if (d >= 0.008 && velR <= 180) { trip.km += d; }
             }
             trip.lastPos = pos;
             trip.lastFixAt = Date.now();
+            trip.pts = trip.pts || []; if (trip.pts.length < 800) { trip.pts.push(pos); }
           }
           insertEvento({
             fecha: trip.fecha, turno: trip.turno, tipo_evento: "GPS", usuario: null,
@@ -1201,7 +1205,9 @@
 
       function closeTrip(g, auto) {
         if (!trip.active) { return; }
-        var kmTotal = Math.round(trip.km * 1000) / 1000;
+        var polyKm = 0;
+        if (trip.pts && trip.pts.length > 1) { for (var pi = 1; pi < trip.pts.length; pi++) { polyKm += haversineKm(trip.pts[pi - 1], trip.pts[pi]); } }
+        var kmTotal = Math.round(Math.max(trip.km, polyKm) * 1000) / 1000;
         var p = trip.lastPos;
         insertEvento({
           fecha: trip.fecha, turno: trip.turno, tipo_evento: "CIERRE", usuario: null,
