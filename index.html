@@ -1282,7 +1282,7 @@
       var grupoOcultarTimer = null;
       function ofrecerEnvioGrupo(texto) {
         $("grupoMsg").textContent = texto;
-        $("grupoSend").onclick = function () { window.location.href = "https://wa.me/?text=" + encodeURIComponent(texto); };
+        $("grupoSend").onclick = function () { window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank"); $("grupoPrompt").classList.add("hidden"); };
         $("grupoPrompt").classList.remove("hidden");
         clearTimeout(grupoOcultarTimer);
         grupoOcultarTimer = setTimeout(function () { $("grupoPrompt").classList.add("hidden"); }, 25000);
@@ -1301,7 +1301,8 @@
             nota: "Incidencia de trayecto: " + tipo + " \u00b7 " + g.tipo + unitTag()
           }).then(function (ok) {
             toast("Incidencia registrada: " + tipo + ". El coordinador ya fue alertado." + (ok ? "" : " (se enviar\u00e1 al recuperar conexi\u00f3n)"));
-            ofrecerEnvioGrupo("\u26A0 Incidencia de trayecto: " + tipo + " \u00b7 recorrido " + g.tipo + unitTag() + (p ? " \u00b7 Mi ubicaci\u00f3n: " + mapsLink(p.lat.toFixed(6), p.lng.toFixed(6)) : " \u00b7 Sin se\u00f1al GPS"));
+            var textoInc = "\u26A0 Incidencia de trayecto: " + tipo + " \u00b7 recorrido " + g.tipo + unitTag() + (p ? " \u00b7 Mi ubicaci\u00f3n: " + mapsLink(p.lat.toFixed(6), p.lng.toFixed(6)) : " \u00b7 Sin se\u00f1al GPS");
+            window.open("https://wa.me/?text=" + encodeURIComponent(textoInc), "_blank");
           });
         };
         if (activeHere && trip.lastPos) { done(trip.lastPos); }
