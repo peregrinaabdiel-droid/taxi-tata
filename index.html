@@ -263,6 +263,14 @@
   .trip.closed{opacity:.8}
   .closed-banner{background:var(--ok-soft);color:var(--ok);border:1.5px solid var(--ok);border-radius:10px;padding:10px 12px;font-weight:700;font-size:14.5px;margin-bottom:12px}
 </style>
+<style>
+  .viewtabs{display:flex;gap:8px;margin:14px 0}
+  .vtab{flex:1;padding:11px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font-weight:700;cursor:pointer}
+  .vtab.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .hist-meta{color:var(--ink-soft);font-size:14.5px;margin-bottom:10px}
+  .hist-detail{margin-top:12px}
+  .hist-none{color:var(--ink-soft);font-size:14.5px}
+</style>
 </head>
   <body>
     <main class="wrap">
@@ -307,8 +315,17 @@
           <input type="date" id="dateInput" />
         </div>
 
+        <div class="viewtabs">
+          <button class="vtab active" id="tabHoy" type="button">Recorridos del día</button>
+          <button class="vtab" id="tabHist" type="button">Históricos</button>
+        </div>
+
         <div id="dayContent">
           <div class="loading">Cargando la programación del día…</div>
+        </div>
+
+        <div id="histView" class="hidden">
+          <div id="histContent"><div class="loading">Cargando tus servicios…</div></div>
         </div>
 
         <p class="gps-note">Durante un recorrido, tu GPS se reporta cada minuto mientras la app esté abierta en tu teléfono.</p>
@@ -599,6 +616,8 @@
         buildDaybar();
         loadDay(f);
       }
+      $("tabHoy").addEventListener("click", function () { showView(false); });
+      $("tabHist").addEventListener("click", function () { showView(true); });
       $("dateInput").addEventListener("change", function () {
         if (this.value) { selectFecha(this.value); }
       });
@@ -680,6 +699,7 @@
         var box = $("dayContent");
         box.innerHTML = "";
         state.groups.forEach(function (g) {
+          if (closedGroups[g.key]) { return; }
           var card = document.createElement("article");
           card.className = "trip" + (trip.active && trip.groupKey === g.key ? " active" : "") + (closedGroups[g.key] ? " closed" : "");
           card.id = "trip-" + cssId(g.key);
@@ -764,6 +784,9 @@
 
           box.appendChild(card);
         });
+        if (!box.children.length && state.groups.length) {
+          box.innerHTML = '<div class="empty">Ya cerraste todos los recorridos de este día. Puedes revisarlos en el apartado de Históricos.</div>';
+        }
         updateLivePanel();
       }
 
@@ -974,6 +997,87 @@
         });
       }
 
+      var histLoaded = false;
+      function unitDeNota(nota) { var m = /Unidad\s+(\S+)/.exec(String(nota || "")); return m ? m[1] : null; }
+      function fechaCorta(f) { if (!f) { return ""; } var p = String(f).split("-"); return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : f; }
+      function showView(hist) {
+        $("tabHoy").classList.toggle("active", !hist);
+        $("tabHist").classList.toggle("active", hist);
+        $("dayContent").classList.toggle("hidden", hist);
+        $("histView").classList.toggle("hidden", !hist);
+        if (hist && !histLoaded) { loadHist(); }
+      }
+      function loadHist() {
+        var box = $("histContent");
+        box.innerHTML = '<div class="loading">Cargando tus servicios\u2026</div>';
+        var url = SB_URL + "/rest/v1/eventos?select=*&tipo_evento=eq.CIERRE&order=created_at.desc&limit=120";
+        fetch(url, { headers: sbHeaders() }).then(function (r) { return r.json(); }).then(function (rows) {
+          histLoaded = true;
+          var mine = (rows || []).filter(function (e) { return driver && unitDeNota(e.nota) === driver.plate; });
+          if (!mine.length) { box.innerHTML = '<div class="empty">Todavía no tienes servicios cerrados. Cuando cierres un recorrido, quedará guardado aquí con su detalle.</div>'; return; }
+          box.innerHTML = "";
+          mine.forEach(function (e) { box.appendChild(histCard(e)); });
+        }).catch(function () { box.innerHTML = '<div class="load-error">No se pudo cargar el histórico. Revisa tu conexión.</div>'; });
+      }
+      function histCard(e) {
+        var m = /Cierre de recorrido\s+(ENTRADA|SALIDA)/i.exec(String(e.nota || ""));
+        var tipo = m ? m[1].toUpperCase() : "";
+        var card = document.createElement("article");
+        card.className = "trip hist";
+        card.innerHTML =
+          '<div class="trip-head"><span class="trip-kind ' + (tipo === "ENTRADA" ? "kind-in" : "kind-out") + '">' + esc(tipo || "CIERRE") + '</span>'
+          + '<h2>Turno ' + esc(turnoBonito(e.turno)) + '</h2>'
+          + '<span class="count">' + esc(fechaCorta(e.fecha)) + '</span></div>'
+          + '<div class="hist-meta">Cierre: ' + esc(horaLocalStr(new Date(e.created_at))) + ' h \u00b7 Km totales: ' + (e.km != null ? Number(e.km).toFixed(2) : "\u2014") + '</div>'
+          + '<button class="btn btn-ghost hist-detail-btn" type="button">Ver detalle del servicio</button>'
+          + '<div class="hist-detail hidden"></div>';
+        var btn = card.querySelector(".hist-detail-btn");
+        var det = card.querySelector(".hist-detail");
+        btn.addEventListener("click", function () {
+          if (!det.classList.contains("hidden")) { det.classList.add("hidden"); btn.textContent = "Ver detalle del servicio"; return; }
+          det.classList.remove("hidden"); btn.textContent = "Ocultar detalle";
+          if (!det.dataset.loaded) { det.dataset.loaded = "1"; loadHistDetail(e, tipo, det); }
+        });
+        return card;
+      }
+      function loadHistDetail(cierre, tipo, det) {
+        det.innerHTML = '<div class="loading">Cargando detalle\u2026</div>';
+        var url = SB_URL + "/rest/v1/eventos?select=*&fecha=eq." + encodeURIComponent(cierre.fecha)
+          + "&turno=eq." + encodeURIComponent(cierre.turno) + "&order=created_at.asc&limit=600";
+        fetch(url, { headers: sbHeaders() }).then(function (r) { return r.json(); }).then(function (rows) {
+          rows = (rows || []).filter(function (x) { return driver && unitDeNota(x.nota) === driver.plate; });
+          var fin = new Date(cierre.created_at).getTime();
+          var ini = null;
+          rows.forEach(function (x) {
+            if (x.tipo_evento === "INICIO" && String(x.nota || "").toUpperCase().indexOf(tipo) === 0) {
+              var t = new Date(x.created_at).getTime();
+              if (t <= fin && (ini === null || t > ini)) { ini = t; }
+            }
+          });
+          var enVentana = function (x) { var t = new Date(x.created_at).getTime(); return t <= fin && (ini === null || t >= ini); };
+          var paradas = rows.filter(function (x) { return enVentana(x) && (x.tipo_evento === "SUBIO" || x.tipo_evento === "BAJO" || x.tipo_evento === "LLEGUE"); });
+          var gps = rows.filter(function (x) { return enVentana(x) && x.tipo_evento === "GPS" && x.lat != null && x.lng != null; });
+          var html = "";
+          if (paradas.length) {
+            html += '<ul class="stops">' + paradas.map(function (x) {
+              var verb = x.tipo_evento === "SUBIO" ? "Subió" : (x.tipo_evento === "BAJO" ? "Bajó" : "Llegada a planta");
+              return '<li class="stop"><div class="stop-body"><div class="stop-name">' + esc(x.usuario || "Planta Audi") + '</div><div class="stop-meta">' + verb + " a las " + esc(horaLocalStr(new Date(x.created_at))) + " h" + (x.km != null ? " \u00b7 km " + Number(x.km).toFixed(2) : "") + '</div></div></li>';
+            }).join("") + "</ul>";
+          } else {
+            html += '<p class="hist-none">Sin registro de paradas en este servicio.</p>';
+          }
+          if (gps.length >= 2) {
+            var pts = [];
+            var step = Math.max(1, Math.floor(gps.length / 8));
+            for (var i = 0; i < gps.length; i += step) { pts.push(gps[i].lat + "," + gps[i].lng); }
+            var lastStr = gps[gps.length - 1].lat + "," + gps[gps.length - 1].lng;
+            if (pts[pts.length - 1] !== lastStr) { pts.push(lastStr); }
+            html += '<a class="btn btn-maps" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/' + pts.join("/") + '">Ver la ruta que recorrí en Maps</a>';
+          }
+          det.innerHTML = html;
+        }).catch(function () { det.innerHTML = '<p class="hist-none">No se pudo cargar el detalle.</p>'; });
+      }
+
       function closeTrip(g) {
         if (!trip.active) { return; }
         var kmTotal = Math.round(trip.km * 1000) / 1000;
@@ -984,6 +1088,7 @@
           nota: "Cierre de recorrido " + g.tipo + unitTag() + " · km totales " + kmTotal.toFixed(2)
         });
         closedGroups[g.key] = { km: kmTotal, hora: horaLocalStr(new Date()) };
+        histLoaded = false;
         stopTracking();
         document.body.classList.remove("has-sosbar");
         renderDay();
