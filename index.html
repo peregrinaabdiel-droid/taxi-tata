@@ -119,6 +119,8 @@
       .driver-line .who { flex: 1 1 auto; min-width: 180px; }
       .driver-line .who b { font-size: 16px; }
       .driver-line .who span { display: block; color: var(--ink-soft); font-size: 13px; }
+      .plate-wrap { margin-left: auto; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+      .plate-ap { font-size: 12.5px; font-weight: 700; color: #ffd600; letter-spacing: .04em; }
       .plate {
         background: var(--accent); color: var(--accent-ink); font-weight: 800;
         border-radius: 6px; padding: 4px 9px; font-size: 14px; letter-spacing: .03em; white-space: nowrap;
@@ -318,7 +320,7 @@
             <b id="driverName">Carlos Ferman</b>
             <span id="driverUnit">Taxi MG5 rojo · Tata (TCS) — Planta Audi</span>
           </div>
-          <span class="plate" id="driverPlate">UDT635B</span>
+          <span class="plate-wrap"><span class="plate" id="driverPlate">UDT635B</span><span class="plate-ap" id="driverAp">Ferman</span></span>
           <button class="btn btn-ghost logout" id="logoutBtn" type="button">Salir</button>
         </div>
 
@@ -592,6 +594,7 @@
           $("driverName").textContent = d.name;
           $("driverUnit").textContent = d.unitLine;
           $("driverPlate").textContent = d.plate;
+          $("driverAp").textContent = (d.name || "").trim().split(/\s+/).pop() || "";
           $("loginError").className = "login-error";
           $("loginView").classList.add("hidden");
           $("appView").classList.remove("hidden");
