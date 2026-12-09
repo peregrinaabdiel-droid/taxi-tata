@@ -242,7 +242,15 @@
 
       .hidden { display: none !important; }
     </style>
-  </head>
+  <style>
+  .inc-row{margin-top:10px}
+  .btn-inc{width:100%;background:#b3540a;color:#fff;border:none;border-radius:10px;padding:13px;font-size:1rem;font-weight:700;cursor:pointer}
+  .btn-inc:active{filter:brightness(1.15)}
+  .inc-panel{display:none;flex-direction:column;gap:8px;margin-top:8px}
+  .inc-panel.open{display:flex}
+  .btn-inc-opt{background:var(--accent-soft);color:inherit;border:1.5px solid #b3540a;border-radius:10px;padding:12px;font-size:.98rem;font-weight:600;cursor:pointer;text-align:left}
+</style>
+</head>
   <body>
     <main class="wrap">
 
@@ -434,6 +442,49 @@
           sosUnit: "Sprinter blanca (eco. 10891)"
         }
       };
+
+      /* ================= Conductores desde la base =================
+         La tabla «conductores» manda: al abrir la app se leen los
+         conductores ACTIVOS y se reconstruyen los accesos y los turnos
+         desde cada fila (placas = usuario, clave_hash = huella,
+         turnos = qué recorridos ve). Si la lectura falla (sin red),
+         quedan los dos integrados de arriba como respaldo. */
+      function legKeyDe(turno, tipo) {
+        if (tipo === "ENTRADA") {
+          if (turno === "06:00-14:00") { return "E06"; }
+          if (turno === "14:00-22:00") { return "E14"; }
+          if (turno === "22:00-06:00") { return "E22"; }
+        } else if (tipo === "SALIDA") {
+          if (turno === "06:00-14:00") { return "S14"; }
+          if (turno === "14:00-22:00") { return "S22"; }
+          if (turno === "22:00-06:00") { return "S06"; }
+        }
+        return null;
+      }
+      function aplicarConductores(rows) {
+        (rows || []).forEach(function (c) {
+          var placas = String(c.placas || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+          if (!placas || !c.clave_hash) { return; }
+          var previo = DRIVERS[placas];
+          DRIVERS[placas] = {
+            hash: c.clave_hash,
+            unitKey: previo ? previo.unitKey : "generico",
+            name: c.nombre || placas,
+            plate: placas,
+            unitLine: (c.unidad || "Unidad") + " · Tata (TCS) — Planta Audi",
+            sosUnit: c.unidad || "unidad",
+            turnos: (c.turnos && typeof c.turnos === "object") ? c.turnos : {}
+          };
+        });
+      }
+      function cargarConductores() {
+        fetch(SB_URL + "/rest/v1/conductores?select=nombre,placas,clave_hash,unidad,turnos&activo=eq.true", { headers: sbHeaders() })
+          .then(function (r) { if (!r.ok) { throw new Error("HTTP " + r.status); } return r.json(); })
+          .then(aplicarConductores)
+          .catch(function () { /* respaldo: los dos conductores integrados */ });
+      }
+      cargarConductores();
+
       var driver = null;
       var loggedIn = false;
       $("loginForm").addEventListener("submit", function (ev) {
@@ -523,6 +574,21 @@
          de semana la Sprinter hace los tres turnos y el taxi descansa. */
       function legForDriver(turno, tipo, fecha) {
         if (!driver) { return true; }
+        /* Si el conductor vino de la tabla «conductores», sus turnos
+           asignados deciden: cada clave (E06, S14, …) trae un alcance
+           LV (lun–vie), FS (sáb–dom) o TODO (ambos). Sin clave = no ve
+           ese recorrido. */
+        if (driver.turnos) {
+          var lk = legKeyDe(turno, tipo);
+          var scope = lk ? driver.turnos[lk] : null;
+          if (!scope) { return false; }
+          var d2 = new Date(fecha + "T12:00:00").getDay();
+          var fin2 = (d2 === 0 || d2 === 6);
+          if (scope === "TODO") { return true; }
+          if (scope === "LV") { return !fin2; }
+          if (scope === "FS") { return fin2; }
+          return false;
+        }
         var dow = new Date(fecha + "T12:00:00").getDay(); // 0 = domingo, 6 = sábado
         var finde = (dow === 0 || dow === 6);
         var sprinterLeg = (turno === "22:00-06:00" && tipo === "ENTRADA")
@@ -610,6 +676,27 @@
           startBtn.addEventListener("click", function () { startTrip(g); });
           startRow.appendChild(startBtn);
           card.appendChild(startRow);
+
+          var incRow = document.createElement("div");
+          incRow.className = "inc-row";
+          var incBtn = document.createElement("button");
+          incBtn.type = "button";
+          incBtn.className = "btn-inc";
+          incBtn.textContent = "\u26A0 Reportar incidencia de trayecto";
+          var incPanel = document.createElement("div");
+          incPanel.className = "inc-panel";
+          ["Tr\u00e1fico pesado", "Cierre vial", "Accidente en la ruta", "Falla de la unidad", "Otro"].forEach(function (tipo) {
+            var ob = document.createElement("button");
+            ob.type = "button";
+            ob.className = "btn-inc-opt";
+            ob.textContent = tipo;
+            ob.addEventListener("click", function () { incPanel.classList.remove("open"); reportIncident(g, tipo); });
+            incPanel.appendChild(ob);
+          });
+          incBtn.addEventListener("click", function () { incPanel.classList.toggle("open"); });
+          incRow.appendChild(incBtn);
+          incRow.appendChild(incPanel);
+          card.appendChild(incRow);
 
           var ul = document.createElement("ul");
           ul.className = "stops";
@@ -815,6 +902,24 @@
         document.body.classList.remove("has-sosbar");
         renderDay();
         toast("Recorrido cerrado. Km totales: " + kmTotal.toFixed(2) + ".");
+      }
+
+      function reportIncident(g, tipo) {
+        var activeHere = trip.active && trip.groupKey === g.key;
+        var done = function (pos) {
+          var p = pos || (activeHere ? trip.lastPos : null);
+          if (pos) { trip.lastPos = pos; trip.lastFixAt = Date.now(); }
+          insertEvento({
+            fecha: state.fecha, turno: g.turno, tipo_evento: "INCIDENCIA", usuario: null,
+            lat: p ? p.lat : null, lng: p ? p.lng : null,
+            km: activeHere ? Math.round(trip.km * 1000) / 1000 : 0,
+            nota: "Incidencia de trayecto: " + tipo + " \u00b7 " + g.tipo + unitTag()
+          }).then(function (ok) {
+            toast("Incidencia registrada: " + tipo + ". El coordinador ya fue alertado." + (ok ? "" : " (se enviar\u00e1 al recuperar conexi\u00f3n)"));
+          });
+        };
+        if (activeHere && trip.lastPos) { done(trip.lastPos); }
+        else { getPosition(8000).then(done); }
       }
 
       function stopTracking() {
