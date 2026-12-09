@@ -613,6 +613,8 @@
         state.fecha = f;
         doneStops = {};
         closedGroups = {};
+        histLoaded = false;
+        if (!$("histView").classList.contains("hidden")) { loadHist(); }
         buildDaybar();
         loadDay(f);
       }
@@ -998,6 +1000,7 @@
       }
 
       var histLoaded = false;
+      var histFecha = null;
       function unitDeNota(nota) { var m = /Unidad\s+(\S+)/.exec(String(nota || "")); return m ? m[1] : null; }
       function fechaCorta(f) { if (!f) { return ""; } var p = String(f).split("-"); return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : f; }
       function showView(hist) {
@@ -1005,16 +1008,16 @@
         $("tabHist").classList.toggle("active", hist);
         $("dayContent").classList.toggle("hidden", hist);
         $("histView").classList.toggle("hidden", !hist);
-        if (hist && !histLoaded) { loadHist(); }
+        if (hist && (!histLoaded || histFecha !== state.fecha)) { loadHist(); }
       }
       function loadHist() {
         var box = $("histContent");
         box.innerHTML = '<div class="loading">Cargando tus servicios\u2026</div>';
-        var url = SB_URL + "/rest/v1/eventos?select=*&tipo_evento=eq.CIERRE&order=created_at.desc&limit=120";
+        var url = SB_URL + "/rest/v1/eventos?select=*&tipo_evento=eq.CIERRE&fecha=eq." + encodeURIComponent(state.fecha) + "&order=created_at.desc&limit=120";
         fetch(url, { headers: sbHeaders() }).then(function (r) { return r.json(); }).then(function (rows) {
-          histLoaded = true;
+          histLoaded = true; histFecha = state.fecha;
           var mine = (rows || []).filter(function (e) { return driver && unitDeNota(e.nota) === driver.plate; });
-          if (!mine.length) { box.innerHTML = '<div class="empty">Todavía no tienes servicios cerrados. Cuando cierres un recorrido, quedará guardado aquí con su detalle.</div>'; return; }
+          if (!mine.length) { box.innerHTML = '<div class="empty">Este día no tienes servicios cerrados. Cambia la fecha arriba para revisar otro día.</div>'; return; }
           box.innerHTML = "";
           mine.forEach(function (e) { box.appendChild(histCard(e)); });
         }).catch(function () { box.innerHTML = '<div class="load-error">No se pudo cargar el histórico. Revisa tu conexión.</div>'; });
