@@ -281,6 +281,8 @@
   .aviso-tag{font-weight:800;letter-spacing:.05em;text-transform:uppercase;font-size:14px;color:#ffd600}
   .aviso-msg{font-size:23px;font-weight:700;line-height:1.35;margin:14px 0 20px}
   .aviso-count{margin-top:10px;font-size:13.5px;opacity:.85}
+.sos-opt{display:block;background:#fff;color:#16222c;border-radius:10px;padding:13px 14px;margin-top:10px;font-weight:700;text-decoration:none;font-size:17px}
+  .sos-opt small{display:block;font-weight:600;color:#5b6b78;font-size:13.5px;margin-top:2px}
 </style>
 </head>
   <body>
@@ -345,13 +347,23 @@
 
     <!-- ============ SOS BAR ============ -->
     <div class="sosbar" id="sosbar">
-      <a class="btn btn-sos" id="sosBtn" href="#" target="_blank" rel="noopener">SOS · Ayuda</a>
+      <button class="btn btn-sos" id="sosBtn" type="button">SOS · Ayuda</button>
       <a class="btn btn-call" href="tel:+525537178284">Llamar coordinador Settepi</a>
+    </div>
+
+    <div class="aviso-overlay hidden" id="sosPanel">
+      <div class="aviso-box">
+        <div class="aviso-tag">🆘 SOS · Elige a quién llamar</div>
+        <a class="sos-opt" href="tel:+525537178284">Coordinador Settepi<small>553 717 8284</small></a>
+        <a class="sos-opt" href="tel:+525569635481">Monitoreo<small>556 963 5481</small></a>
+        <a class="sos-opt" href="tel:+525580787322">Jefe de Operaciones<small>558 078 7322</small></a>
+        <button class="btn" id="sosCancel" type="button" style="margin-top:14px;background:transparent;color:#fff;border:1.5px solid #fff">Cancelar</button>
+      </div>
     </div>
 
     <div class="aviso-overlay hidden" id="avisoOverlay">
       <div class="aviso-box">
-        <div class="aviso-tag">\uD83D\uDCE3 Aviso de tu coordinador</div>
+        <div class="aviso-tag">📣 Aviso de tu coordinador</div>
         <div class="aviso-msg" id="avisoMsg"></div>
         <button class="btn btn-accent" id="avisoOk" type="button" style="background:#ffd600;color:#16222c">Entendido</button>
         <div class="aviso-count" id="avisoCount"></div>
@@ -1247,6 +1259,11 @@
         }).catch(function () {});
       }
       setInterval(revisarAvisos, 25000);
+
+      /* ===== SOS: panel con 3 números ===== */
+      $("sosBtn").addEventListener("click", function () { $("sosPanel").classList.remove("hidden"); });
+      $("sosCancel").addEventListener("click", function () { $("sosPanel").classList.add("hidden"); });
+      $("sosPanel").addEventListener("click", function (e) { if (e.target === this) { this.classList.add("hidden"); } });
 
       function reportIncident(g, tipo) {
         var activeHere = trip.active && trip.groupKey === g.key;
