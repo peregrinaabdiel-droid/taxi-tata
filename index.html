@@ -256,6 +256,9 @@
   .login-card{border-top:7px solid #ffd600}
   .driver-line{border-top:4px solid #ffd600}
 </style>
+<style>
+  .btn-call{background:var(--ok);color:#fff}
+</style>
 </head>
   <body>
     <main class="wrap">
@@ -730,6 +733,37 @@
 
       function cssId(key) { return key.replace(/[^a-zA-Z0-9]+/g, "-"); }
 
+      var ROSTER_TEL = {
+        "cynthia contreras ramirez": "2229273537",
+        "erick fernando zenteno gonzalez": "2221434147",
+        "zenteno": "2221434147",
+        "ercik garcia diaz": "2471355889",
+        "erick garcia diaz": "2471355889",
+        "garcia diaz": "2471355889",
+        "eduardo henandez montiel": "2821072155",
+        "eduardo hernandez montiel": "2821072155",
+        "eduardo montiel": "2821072155",
+        "jose eduardo fernandez estrada": "2213638010",
+        "eduardo fernandez": "2213638010",
+        "alfredo huerta alejandro": "2227736272",
+        "brandow rivera santos": "2227234906",
+        "esmeralda garces rosas": "2331326845",
+        "pedro felix tlelo cuautle": "2224614265",
+        "ricardo hirugami": "5554957440",
+        "ricardo": "5554957440",
+        "isaac santos": "5529958199"
+      };
+      function telDe(usuario) {
+        if (!usuario) { return null; }
+        var k = String(usuario).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+        if (ROSTER_TEL[k]) { return ROSTER_TEL[k]; }
+        for (var key in ROSTER_TEL) {
+          var parts = key.split(" ");
+          if (parts.length >= 2 && k.indexOf(parts[0]) >= 0 && k.indexOf(parts[parts.length - 1]) >= 0) { return ROSTER_TEL[key]; }
+        }
+        return null;
+      }
+
       function renderStop(g, s, i) {
         var li = document.createElement("li");
         var planta = isPlanta(s.usuario);
@@ -749,6 +783,12 @@
         html += '<div class="stop-actions">';
         if (s.lat != null && s.lng != null) {
           html += '<a class="btn btn-maps" target="_blank" rel="noopener" href="' + esc(mapsLink(s.lat, s.lng)) + '">Abrir en Maps</a>';
+        }
+        if (!planta) {
+          var telU = telDe(s.usuario);
+          if (telU) {
+            html += '<a class="btn btn-call" href="tel:+52' + telU + '">Llamar al usuario</a>';
+          }
         }
         if (!doneAt) {
           if (planta) {
