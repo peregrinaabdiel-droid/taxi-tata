@@ -274,6 +274,14 @@
 <style>
   .start-note{font-size:13px;color:var(--ink-soft);margin-top:7px;line-height:1.35}
 </style>
+<style>
+  .aviso-overlay{position:fixed;inset:0;background:rgba(6,24,38,.72);display:flex;align-items:center;justify-content:center;z-index:90;padding:18px}
+  .aviso-overlay.hidden{display:none}
+  .aviso-box{background:#00598f;color:#fff;border-top:8px solid #ffd600;border-radius:16px;padding:26px 22px;max-width:480px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+  .aviso-tag{font-weight:800;letter-spacing:.05em;text-transform:uppercase;font-size:14px;color:#ffd600}
+  .aviso-msg{font-size:23px;font-weight:700;line-height:1.35;margin:14px 0 20px}
+  .aviso-count{margin-top:10px;font-size:13.5px;opacity:.85}
+</style>
 </head>
   <body>
     <main class="wrap">
@@ -339,6 +347,15 @@
     <div class="sosbar" id="sosbar">
       <a class="btn btn-sos" id="sosBtn" href="#" target="_blank" rel="noopener">SOS · Ayuda</a>
       <a class="btn btn-call" href="tel:+525537178284">Llamar coordinador Settepi</a>
+    </div>
+
+    <div class="aviso-overlay hidden" id="avisoOverlay">
+      <div class="aviso-box">
+        <div class="aviso-tag">\uD83D\uDCE3 Aviso de tu coordinador</div>
+        <div class="aviso-msg" id="avisoMsg"></div>
+        <button class="btn btn-accent" id="avisoOk" type="button" style="background:#ffd600;color:#16222c">Entendido</button>
+        <div class="aviso-count" id="avisoCount"></div>
+      </div>
     </div>
 
     <div class="toast" id="toast" role="status"></div>
@@ -966,6 +983,7 @@
           document.body.classList.add("has-sosbar");
           updateSosLink();
           renderDay();
+          revisarAvisos();
           var autoMsg = (g.tipo === "ENTRADA" && trip.autoCierre) ? " Cierre automático a las " + horaLocalStr(trip.autoCierre) + " si no lo cierras manual." : "";
           if (pos) { toast("Recorrido iniciado. Buen viaje." + autoMsg); }
           else { toast("Recorrido iniciado. Sin señal GPS todavía: se activará en cuanto haya señal." + autoMsg, true); }
@@ -1170,6 +1188,65 @@
         renderDay();
         toast((auto ? "Recorrido cerrado automáticamente (media hora después del término del servicio). " : "Recorrido cerrado. ") + "Km totales: " + kmTotal.toFixed(2) + ".");
       }
+
+      /* ===== Avisos del coordinador (overlay con duración) ===== */
+      var avisoTimer = null, avisoCountTimer = null;
+      function ultimoAvisoKey() { return "ultimoAviso_" + (driver ? driver.plate : ""); }
+      function mostrarAviso(texto, seg, id) {
+        try { localStorage.setItem(ultimoAvisoKey(), String(id)); } catch (e) {}
+        $("avisoMsg").textContent = texto;
+        $("avisoOverlay").classList.remove("hidden");
+        sonarAviso();
+        var restan = seg;
+        $("avisoCount").textContent = "Se cierra en " + restan + " s";
+        clearInterval(avisoCountTimer); clearTimeout(avisoTimer);
+        avisoCountTimer = setInterval(function () {
+          restan--;
+          if (restan <= 0) { cerrarAviso(); return; }
+          $("avisoCount").textContent = "Se cierra en " + restan + " s";
+        }, 1000);
+        avisoTimer = setTimeout(cerrarAviso, seg * 1000);
+      }
+      function cerrarAviso() {
+        $("avisoOverlay").classList.add("hidden");
+        clearInterval(avisoCountTimer); clearTimeout(avisoTimer);
+      }
+      $("avisoOk").addEventListener("click", cerrarAviso);
+      var avisoCtx = null;
+      function sonarAviso() {
+        try {
+          if (!avisoCtx) { avisoCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+          if (avisoCtx.state === "suspended") { avisoCtx.resume(); }
+          [0, 0.28].forEach(function (off) {
+            var o = avisoCtx.createOscillator(), g = avisoCtx.createGain();
+            o.type = "sine"; o.frequency.value = 784;
+            var t = avisoCtx.currentTime + off;
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+            o.connect(g); g.connect(avisoCtx.destination);
+            o.start(t); o.stop(t + 0.2);
+          });
+        } catch (e) {}
+      }
+      function revisarAvisos() {
+        if (!driver) { return; }
+        var url = SB_URL + "/rest/v1/eventos?select=id,nota,created_at&tipo_evento=eq.AVISO_CONDUCTOR&usuario=eq." + encodeURIComponent(driver.plate) + "&order=created_at.desc&limit=3";
+        fetch(url, { headers: sbHeaders() }).then(function (r) { return r.json(); }).then(function (rows) {
+          if (!rows || !rows.length) { return; }
+          var ultimo = rows[0];
+          var visto = null;
+          try { visto = localStorage.getItem(ultimoAvisoKey()); } catch (e) {}
+          if (visto === String(ultimo.id)) { return; }
+          var edadMin = (Date.now() - new Date(ultimo.created_at).getTime()) / 60000;
+          if (visto === null && edadMin > 10) { try { localStorage.setItem(ultimoAvisoKey(), String(ultimo.id)); } catch (e) {} return; }
+          var msg = ultimo.nota || "", seg = 12;
+          try { var j = JSON.parse(msg); if (j && j.msg) { msg = j.msg; seg = parseInt(j.seg, 10) || 12; } } catch (e) {}
+          if (seg < 5) { seg = 5; } if (seg > 60) { seg = 60; }
+          mostrarAviso(msg, seg, ultimo.id);
+        }).catch(function () {});
+      }
+      setInterval(revisarAvisos, 25000);
 
       function reportIncident(g, tipo) {
         var activeHere = trip.active && trip.groupKey === g.key;
