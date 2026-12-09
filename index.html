@@ -354,7 +354,7 @@
     <div class="aviso-overlay hidden" id="sosPanel">
       <div class="aviso-box">
         <div class="aviso-tag">🆘 SOS · Elige a quién llamar</div>
-        <a class="sos-opt" id="sosSms" href="#" style="background:#ffd600">📍 Enviar mi ubicación a los 3<small>Por SMS: les llega a los tres al mismo tiempo</small></a>
+        <a class="sos-opt" id="sosSms" href="#" style="background:#ffd600">📍 Enviar mi ubicación a los 3<small>Por WhatsApp (gratis): elige el grupo SOS y envía</small></a>
         <a class="sos-opt" href="tel:+525537178284">Coordinador Settepi<small>553 717 8284</small></a>
         <a class="sos-opt" href="tel:+525569635481">Monitoreo<small>556 963 5481</small></a>
         <a class="sos-opt" href="tel:+525580787322">Jefe de Operaciones<small>558 078 7322</small></a>
@@ -1274,7 +1274,7 @@
           var who = driver ? (driver.name + ", " + (driver.sosUnit || "unidad") + " placas " + driver.plate) : "Conductor";
           var msg = "SOS · Necesito ayuda. Soy " + who + ", servicio Tata (TCS).";
           msg += p ? " Mi ubicación: " + mapsLink(p.lat.toFixed(6), p.lng.toFixed(6)) : " Sin señal GPS en este momento.";
-          window.location.href = "sms:+525537178284,+525569635481,+525580787322?body=" + encodeURIComponent(msg);
+          window.location.href = "https://wa.me/?text=" + encodeURIComponent(msg);
         });
       });
 
