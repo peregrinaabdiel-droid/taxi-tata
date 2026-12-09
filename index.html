@@ -1113,6 +1113,7 @@
             nota: (planta ? "Llegada a Planta Audi" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"))
               + " · hora programada " + (s.hora_programada || "—") + unitTag()
           }).then(function (ok) {
+            sonarMarca();
             doneStops[s.id] = horaAhora();
             renderDay();
             toast(planta ? "Llegada a planta registrada a las " + doneStops[s.id] + "."
@@ -1220,6 +1221,7 @@
         stopTracking();
         document.body.classList.remove("has-sosbar");
         renderDay();
+        sonarCierre();
         toast((auto ? "Recorrido cerrado automáticamente (media hora después del término del servicio). " : "Recorrido cerrado. ") + "Km totales: " + kmTotal.toFixed(2) + ".");
       }
 
@@ -1274,6 +1276,22 @@
       function pararSonidoAviso() {
         clearInterval(ringTimer); ringTimer = null;
         try { if (navigator.vibrate) { navigator.vibrate(0); } } catch (e) {}
+      }
+      function sonarMarca() {
+        try {
+          if (!avisoCtx) { avisoCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+          if (avisoCtx.state === "suspended") { avisoCtx.resume(); }
+          tonoAviso(0, 988, 0.09); tonoAviso(0.11, 1568, 0.24);
+        } catch (e) {}
+        try { if (navigator.vibrate) { navigator.vibrate(60); } } catch (e) {}
+      }
+      function sonarCierre() {
+        try {
+          if (!avisoCtx) { avisoCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+          if (avisoCtx.state === "suspended") { avisoCtx.resume(); }
+          tonoAviso(0, 1319, 0.18); tonoAviso(0.22, 1047, 0.18); tonoAviso(0.44, 784, 0.34);
+        } catch (e) {}
+        try { if (navigator.vibrate) { navigator.vibrate([120, 60, 120]); } } catch (e) {}
       }
       function revisarAvisos() {
         if (!driver) { return; }
