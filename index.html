@@ -271,6 +271,9 @@
   .hist-detail{margin-top:12px}
   .hist-none{color:var(--ink-soft);font-size:14.5px}
 </style>
+<style>
+  .start-note{font-size:13px;color:var(--ink-soft);margin-top:7px;line-height:1.35}
+</style>
 </head>
   <body>
     <main class="wrap">
@@ -696,6 +699,20 @@
         return String(usuario || "").toUpperCase().indexOf("PLANTA AUDI") === 0;
       }
       function turnoBonito(t) { return String(t || "").replace("-", " – "); }
+      function horaEnFecha(fecha, hhmm) { return new Date(fecha + "T" + hhmm + ":00"); }
+      function ventanaEntrada(g) {
+        var primera = null, planta = null;
+        g.stops.forEach(function (s) {
+          if (!s.hora_programada) { return; }
+          if (primera === null || s.hora_programada < primera) { primera = s.hora_programada; }
+          if (isPlanta(s.usuario)) { planta = s.hora_programada; }
+        });
+        if (!primera) { return null; }
+        return {
+          desde: new Date(horaEnFecha(state.fecha, primera).getTime() - 60 * 60000),
+          autoCierre: planta ? new Date(horaEnFecha(state.fecha, planta).getTime() + 30 * 60000) : null
+        };
+      }
 
       function renderDay() {
         var box = $("dayContent");
@@ -743,6 +760,22 @@
           if (trip.active && trip.groupKey !== g.key) { startBtn.disabled = true; }
           startBtn.addEventListener("click", function () { startTrip(g); });
           startRow.appendChild(startBtn);
+          if (g.tipo === "ENTRADA" && !closedGroups[g.key]) {
+            var vent = ventanaEntrada(g);
+            if (vent) {
+              if (!trip.active && new Date() < vent.desde) {
+                startBtn.disabled = true;
+                startBtn.textContent = "Iniciar recorrido (desde las " + horaLocalStr(vent.desde) + ")";
+                var ms = vent.desde.getTime() - Date.now() + 1500;
+                clearTimeout(window._ventTimer);
+                window._ventTimer = setTimeout(function () { renderDay(); }, Math.min(ms, 2147483647));
+              }
+              var sNote = document.createElement("div");
+              sNote.className = "start-note";
+              sNote.textContent = "Solo entradas: inicio 1 h antes del primer servicio" + (vent.autoCierre ? " · cierre automático a las " + horaLocalStr(vent.autoCierre) + " si no se cierra manual" : "");
+              startRow.appendChild(sNote);
+            }
+          }
           card.appendChild(startRow);
           if (cerradoInfo) { live.style.display = "none"; startRow.style.display = "none"; }
 
@@ -872,7 +905,7 @@
       var trip = {
         active: false, groupKey: null, fecha: null, turno: null, tipo: null,
         startedAt: null, km: 0, lastPos: null, lastFixAt: null,
-        watchId: null, gpsTimer: null, clockTimer: null, wakeLock: null
+        watchId: null, gpsTimer: null, clockTimer: null, wakeLock: null, autoTimer: null, autoCierre: null
       };
 
       function unitTag() {
@@ -894,6 +927,10 @@
 
       function startTrip(g) {
         if (closedGroups[g.key]) { toast("Este recorrido ya fue cerrado y no se puede volver a abrir.", true); return; }
+        if (g.tipo === "ENTRADA") {
+          var ventG = ventanaEntrada(g);
+          if (ventG && new Date() < ventG.desde) { toast("Aún no puedes iniciar: las entradas se habilitan 1 hora antes del primer servicio (" + horaLocalStr(ventG.desde) + ").", true); return; }
+        }
         if (trip.active) { toast("Ya hay un recorrido en curso. Ciérralo primero.", true); return; }
         toast("Iniciando recorrido… pidiendo tu ubicación.");
         getPosition(12000).then(function (pos) {
@@ -916,12 +953,22 @@
           startWatch();
           trip.gpsTimer = setInterval(reportGPS, 60000);
           trip.clockTimer = setInterval(updateLivePanel, 1000);
+          if (g.tipo === "ENTRADA") {
+            var ventA = ventanaEntrada(g);
+            if (ventA && ventA.autoCierre) {
+              trip.autoCierre = ventA.autoCierre;
+              trip.autoTimer = setInterval(function () {
+                if (trip.active && trip.autoCierre && Date.now() >= trip.autoCierre.getTime()) { closeTrip(g, true); }
+              }, 15000);
+            }
+          }
           requestWakeLock();
           document.body.classList.add("has-sosbar");
           updateSosLink();
           renderDay();
-          if (pos) { toast("Recorrido iniciado. Buen viaje."); }
-          else { toast("Recorrido iniciado. Sin señal GPS todavía: se activará en cuanto haya señal.", true); }
+          var autoMsg = (g.tipo === "ENTRADA" && trip.autoCierre) ? " Cierre automático a las " + horaLocalStr(trip.autoCierre) + " si no lo cierras manual." : "";
+          if (pos) { toast("Recorrido iniciado. Buen viaje." + autoMsg); }
+          else { toast("Recorrido iniciado. Sin señal GPS todavía: se activará en cuanto haya señal." + autoMsg, true); }
         });
       }
 
@@ -1081,7 +1128,7 @@
         }).catch(function () { det.innerHTML = '<p class="hist-none">No se pudo cargar el detalle.</p>'; });
       }
 
-      function closeTrip(g) {
+      function closeTrip(g, auto) {
         if (!trip.active) { return; }
         var kmTotal = Math.round(trip.km * 1000) / 1000;
         var p = trip.lastPos;
@@ -1095,7 +1142,7 @@
         stopTracking();
         document.body.classList.remove("has-sosbar");
         renderDay();
-        toast("Recorrido cerrado. Km totales: " + kmTotal.toFixed(2) + ".");
+        toast((auto ? "Recorrido cerrado automáticamente (media hora después del término del servicio). " : "Recorrido cerrado. ") + "Km totales: " + kmTotal.toFixed(2) + ".");
       }
 
       function reportIncident(g, tipo) {
@@ -1122,11 +1169,12 @@
         }
         clearInterval(trip.gpsTimer);
         clearInterval(trip.clockTimer);
+        clearInterval(trip.autoTimer);
         if (trip.wakeLock) {
           try { trip.wakeLock.release(); } catch (e) {}
           trip.wakeLock = null;
         }
-        trip.active = false; trip.watchId = null; trip.gpsTimer = null; trip.clockTimer = null;
+        trip.active = false; trip.watchId = null; trip.gpsTimer = null; trip.clockTimer = null; trip.autoTimer = null; trip.autoCierre = null;
       }
 
       function requestWakeLock() {
