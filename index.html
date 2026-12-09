@@ -1234,24 +1234,36 @@
       function cerrarAviso() {
         $("avisoOverlay").classList.add("hidden");
         clearInterval(avisoCountTimer); clearTimeout(avisoTimer);
+        pararSonidoAviso();
       }
       $("avisoOk").addEventListener("click", cerrarAviso);
-      var avisoCtx = null;
-      function sonarAviso() {
+      var avisoCtx = null, ringTimer = null;
+      function tonoAviso(off, freq, dur) {
+        var o = avisoCtx.createOscillator(), g = avisoCtx.createGain();
+        o.type = "sine"; o.frequency.value = freq;
+        var t = avisoCtx.currentTime + off;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(avisoCtx.destination);
+        o.start(t); o.stop(t + dur + 0.05);
+      }
+      function toqueAviso() {
         try {
           if (!avisoCtx) { avisoCtx = new (window.AudioContext || window.webkitAudioContext)(); }
           if (avisoCtx.state === "suspended") { avisoCtx.resume(); }
-          [0, 0.28].forEach(function (off) {
-            var o = avisoCtx.createOscillator(), g = avisoCtx.createGain();
-            o.type = "sine"; o.frequency.value = 784;
-            var t = avisoCtx.currentTime + off;
-            g.gain.setValueAtTime(0.0001, t);
-            g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
-            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-            o.connect(g); g.connect(avisoCtx.destination);
-            o.start(t); o.stop(t + 0.2);
-          });
+          tonoAviso(0, 784, 0.16); tonoAviso(0.24, 988, 0.16); tonoAviso(0.48, 784, 0.22);
         } catch (e) {}
+        try { if (navigator.vibrate) { navigator.vibrate([350, 150, 350]); } } catch (e) {}
+      }
+      function sonarAviso() {
+        toqueAviso();
+        clearInterval(ringTimer);
+        ringTimer = setInterval(toqueAviso, 2200);
+      }
+      function pararSonidoAviso() {
+        clearInterval(ringTimer); ringTimer = null;
+        try { if (navigator.vibrate) { navigator.vibrate(0); } } catch (e) {}
       }
       function revisarAvisos() {
         if (!driver) { return; }
