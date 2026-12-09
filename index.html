@@ -1028,8 +1028,8 @@
         getPosition(8000).then(function (pos) {
           var p = pos || trip.lastPos;
           if (pos) { trip.lastPos = pos; trip.lastFixAt = Date.now(); }
-          if (!planta && s.lat != null && s.lng != null) {
-            var accionTxt = (g.tipo === "SALIDA" ? "bajada" : "subida");
+          if (s.lat != null && s.lng != null) {
+            var accionTxt = planta ? "llegada a planta" : (g.tipo === "SALIDA" ? "bajada" : "subida");
             if (!p) {
               insertEvento({
                 fecha: trip.fecha, turno: trip.turno, tipo_evento: "ALERTA_UBICACION", usuario: s.usuario,
@@ -1037,7 +1037,7 @@
                 nota: "Alerta de ubicación: no se encuentra en la ubicación correcta · intento de marcar " + accionTxt + " de " + s.usuario + " sin señal GPS" + unitTag()
               });
               btn.disabled = false;
-              btn.textContent = (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario");
+              btn.textContent = (planta ? "Llegué a planta" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"));
               toast("No se encuentra en la ubicación correcta: no hay señal GPS para verificar. Alerta enviada al coordinador.", true);
               return;
             }
@@ -1049,7 +1049,7 @@
                 nota: "Alerta de ubicación: no se encuentra en la ubicación correcta · intento de marcar " + accionTxt + " de " + s.usuario + " a " + distM + " m de la parada" + unitTag()
               });
               btn.disabled = false;
-              btn.textContent = (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario");
+              btn.textContent = (planta ? "Llegué a planta" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"));
               toast("No se encuentra en la ubicación correcta: estás a " + distM + " m de la parada de " + s.usuario + ". Alerta enviada al coordinador.", true);
               return;
             }
