@@ -635,6 +635,58 @@
       };
       var doneStops = {}; // programacion.id -> "HH:MM"
 
+      /* ===== Persistencia del viaje en el telefono (v28) =====
+         Las marcas se guardan en localStorage: si el telefono se apaga
+         o la app se cierra, al volver a abrirla el viaje sigue activo,
+         las paradas marcadas ya no muestran boton y se continua en la
+         parada que sigue. */
+      function guardarViaje() {
+        try {
+          if (trip.active && driver) {
+            localStorage.setItem("viajeActivo_" + driver.plate, JSON.stringify({
+              fecha: trip.fecha, turno: trip.turno, tipo: trip.tipo, groupKey: trip.groupKey,
+              startedAt: trip.startedAt, km: trip.km, doneStops: doneStops,
+              autoCierre: trip.autoCierre ? trip.autoCierre.getTime() : null,
+              pts: (trip.pts || []).slice(-200)
+            }));
+          }
+        } catch (e) {}
+      }
+      function borrarViajeGuardado() {
+        try { if (driver) { localStorage.removeItem("viajeActivo_" + driver.plate); } } catch (e) {}
+      }
+      function restaurarViaje() {
+        if (trip.active || !driver) { return; }
+        var sv = null;
+        try { var raw = localStorage.getItem("viajeActivo_" + driver.plate); sv = raw ? JSON.parse(raw) : null; } catch (e) { sv = null; }
+        if (!sv || sv.fecha !== state.fecha || !sv.groupKey) { return; }
+        if (closedGroups[sv.groupKey]) { borrarViajeGuardado(); return; }
+        var g = null;
+        state.groups.forEach(function (x) { if (x.key === sv.groupKey) { g = x; } });
+        if (!g) { return; }
+        trip.active = true; trip.groupKey = sv.groupKey; trip.fecha = sv.fecha;
+        trip.turno = sv.turno; trip.tipo = sv.tipo;
+        trip.startedAt = sv.startedAt || Date.now(); trip.km = sv.km || 0;
+        trip.pts = sv.pts || [];
+        trip.lastPos = trip.pts.length ? trip.pts[trip.pts.length - 1] : null;
+        trip.lastFixAt = trip.lastPos ? Date.now() : null;
+        if (sv.doneStops) { for (var k in sv.doneStops) { doneStops[k] = sv.doneStops[k]; } }
+        startWatch();
+        trip.gpsTimer = setInterval(reportGPS, 60000);
+        trip.clockTimer = setInterval(updateLivePanel, 1000);
+        if (sv.tipo === "ENTRADA" && sv.autoCierre && sv.autoCierre > Date.now()) {
+          trip.autoCierre = new Date(sv.autoCierre);
+          trip.autoTimer = setInterval(function () {
+            if (trip.active && trip.autoCierre && Date.now() >= trip.autoCierre.getTime()) { closeTrip(g, true); }
+          }, 15000);
+        }
+        requestWakeLock();
+        document.body.classList.add("has-sosbar");
+        updateSosLink();
+        renderDay();
+        toast("Viaje restaurado: tus paradas marcadas siguen registradas, continua en la que sigue.");
+      }
+
       function buildDaybar() {
         var bar = $("daybar");
         bar.innerHTML = "";
@@ -730,6 +782,7 @@
           });
           state.groups = groups;
           renderDay();
+          restaurarViaje();
         }).catch(function () {
           box.innerHTML = '<div class="load-error">No se pudo cargar la programación. Revisa tu conexión e inténtalo de nuevo.'
             + '<br><button class="btn btn-dark" type="button" id="retryBtn">Reintentar</button></div>';
@@ -1005,8 +1058,10 @@
             }
           }
           requestWakeLock();
+          startKeepAlive();
           document.body.classList.add("has-sosbar");
           updateSosLink();
+          guardarViaje();
           renderDay();
           revisarAvisos();
           var autoMsg = (g.tipo === "ENTRADA" && trip.autoCierre) ? " Cierre automático a las " + horaLocalStr(trip.autoCierre) + " si no lo cierras manual." : "";
@@ -1062,6 +1117,7 @@
           });
           updateLivePanel();
           updateSosLink();
+          guardarViaje();
         });
       }
 
@@ -1086,11 +1142,10 @@
               btn.disabled = false;
               btn.textContent = (planta ? "Llegué a planta" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"));
               toast("No se encuentra en la ubicación correcta: no hay señal GPS para verificar. Alerta enviada al coordinador.", true);
-              ofrecerEnvioGrupo("🚨 Alerta de ubicación: no se encuentra en la ubicación correcta · intento de marcar " + accionTxt + " de " + s.usuario + " sin señal GPS" + unitTag());
               return;
             }
             var distM = Math.round(haversineKm(p, { lat: s.lat, lng: s.lng }) * 1000);
-            var limiteM = planta ? 5000 : 500;
+            var limiteM = planta ? 5000 : 1000;
             if (distM > limiteM) {
               insertEvento({
                 fecha: trip.fecha, turno: trip.turno, tipo_evento: "ALERTA_UBICACION", usuario: s.usuario,
@@ -1100,7 +1155,6 @@
               btn.disabled = false;
               btn.textContent = (planta ? "Llegué a planta" : (g.tipo === "SALIDA" ? "Bajó usuario" : "Subió usuario"));
               toast("No se encuentra en la ubicación correcta: estás a " + distM + " m de la parada de " + s.usuario + ". Alerta enviada al coordinador.", true);
-              ofrecerEnvioGrupo("🚨 Alerta de ubicación: no se encuentra en la ubicación correcta · intento de marcar " + accionTxt + " de " + s.usuario + " a " + distM + " m de la parada" + unitTag() + " · Mi ubicación: " + mapsLink(p.lat.toFixed(6), p.lng.toFixed(6)));
               return;
             }
           }
@@ -1115,6 +1169,7 @@
           }).then(function (ok) {
             sonarMarca();
             doneStops[s.id] = horaAhora();
+            guardarViaje();
             renderDay();
             toast(planta ? "Llegada a planta registrada a las " + doneStops[s.id] + "."
               : (g.tipo === "SALIDA" ? "Bajada registrada: " : "Subida registrada: ") + s.usuario + "."
@@ -1217,6 +1272,7 @@
           nota: "Cierre de recorrido " + g.tipo + unitTag() + " · km totales " + kmTotal.toFixed(2)
         });
         closedGroups[g.key] = { km: kmTotal, hora: horaLocalStr(new Date()) };
+        borrarViajeGuardado();
         histLoaded = false;
         stopTracking();
         document.body.classList.remove("has-sosbar");
@@ -1359,6 +1415,7 @@
         if (trip.wakeLock) {
           try { trip.wakeLock.release(); } catch (e) {}
           trip.wakeLock = null;
+        stopKeepAlive();
         }
         trip.active = false; trip.watchId = null; trip.gpsTimer = null; trip.clockTimer = null; trip.autoTimer = null; trip.autoCierre = null;
       }
@@ -1372,9 +1429,29 @@
       document.addEventListener("visibilitychange", function () {
         if (document.visibilityState === "visible" && trip.active && !trip.wakeLock) {
           requestWakeLock();
+        startKeepAlive();
         }
-        if (document.visibilityState === "visible") { flushPending(); }
+        if (document.visibilityState === "visible") {
+          flushPending();
+          if (trip.active) { reportGPS(); }
+        }
       });
+      document.addEventListener("pagehide", function () { if (trip.active) { guardarViaje(); } });
+
+      /* Audio silencioso: mantiene viva la app en segundo plano (Chrome no la duerme) */
+      var keepAliveAudio = null;
+      function startKeepAlive() {
+        try {
+          if (keepAliveAudio) { keepAliveAudio.play().catch(function(){}); return; }
+          keepAliveAudio = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=");
+          keepAliveAudio.loop = true;
+          keepAliveAudio.volume = 0.01;
+          keepAliveAudio.play().catch(function () {});
+        } catch (e) {}
+      }
+      function stopKeepAlive() {
+        try { if (keepAliveAudio) { keepAliveAudio.pause(); } } catch (e) {}
+      }
 
       /* ================= Panel en vivo / SOS ================= */
       function updateLivePanel() {
