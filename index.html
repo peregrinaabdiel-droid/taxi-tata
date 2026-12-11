@@ -1145,7 +1145,9 @@
               return;
             }
             var distM = Math.round(haversineKm(p, { lat: s.lat, lng: s.lng }) * 1000);
-            var limiteM = planta ? 5000 : 1000;
+            var esFinal = false;
+            if (g.stops && g.stops.length) { var ult = g.stops[g.stops.length - 1]; esFinal = (ult === s) || (ult && s && ult.id === s.id); }
+            var limiteM = (planta || esFinal) ? 5000 : 1000;
             if (distM > limiteM) {
               insertEvento({
                 fecha: trip.fecha, turno: trip.turno, tipo_evento: "ALERTA_UBICACION", usuario: s.usuario,
