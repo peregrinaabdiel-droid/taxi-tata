@@ -546,6 +546,7 @@
          turnos = qué recorridos ve). Si la lectura falla (sin red),
          quedan los dos integrados de arriba como respaldo. */
       function legKeyDe(turno, tipo) {
+        if (turno === "CENTRAL") { return "CENTRAL"; }
         if (tipo === "ENTRADA") {
           if (turno === "06:00-14:00") { return "E06"; }
           if (turno === "14:00-22:00") { return "E14"; }
@@ -746,7 +747,8 @@
         var dow = new Date(fecha + "T12:00:00").getDay(); // 0 = domingo, 6 = sábado
         var finde = (dow === 0 || dow === 6);
         var sprinterLeg = (turno === "22:00-06:00" && tipo === "ENTRADA")
-          || (turno === "14:00-22:00" && tipo === "SALIDA");
+          || (turno === "14:00-22:00" && tipo === "SALIDA")
+          || turno === "CENTRAL";
         if (driver.unitKey === "sprinter") {
           return finde ? true : sprinterLeg;
         }
@@ -793,7 +795,7 @@
       function isPlanta(usuario) {
         return String(usuario || "").toUpperCase().indexOf("PLANTA AUDI") === 0;
       }
-      function turnoBonito(t) { return String(t || "").replace("-", " – "); }
+      function turnoBonito(t) { if (t === "CENTRAL") { return "Central"; } return String(t || "").replace("-", " – "); }
       function horaEnFecha(fecha, hhmm) { return new Date(fecha + "T" + hhmm + ":00"); }
       function ventanaEntrada(g) {
         var primera = null, planta = null;
