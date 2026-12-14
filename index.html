@@ -337,7 +337,7 @@
           <h1>Punto a Punto · SETTEPI</h1>
           <span class="login-badge">Jose Hector Peregrina · GPS</span>
           <p class="sub">Entra con las placas de tu unidad, elige tu cliente y escribe tu contraseña.</p>
-          <p class="sub" style="text-align:center">App Punto a Punto · v40</p>
+          <p class="sub" style="text-align:center">App Punto a Punto · v41</p>
           <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
           <form id="loginForm" autocomplete="off">
             <div class="field">
@@ -2120,6 +2120,12 @@
 
         var actions = document.createElement("div");
         actions.className = "actions-col";
+        /* v41 (Hector, 2026-12-14): en itinerario, «Último usuario bajó»
+           y el cierre del recorrido van ABAJO del último usuario, al
+           final de la lista de paradas — viven en finCol, que se anexa
+           a la tarjeta después de las paradas. */
+        var finCol = document.createElement("div");
+        finCol.className = "actions-col fin-col";
         if (espState.enPunto[s.folio]) {
           var pd = document.createElement("div");
           pd.className = "punto-done";
@@ -2138,7 +2144,7 @@
             var fd = document.createElement("div");
             fd.className = "fin-done";
             fd.textContent = "👥 Último usuario bajó a las " + espState.finUsuarios[s.folio] + " h · vas en tramo privado de regreso a tu casa";
-            actions.appendChild(fd);
+            finCol.appendChild(fd);
           } else {
             var finBtn = document.createElement("button");
             finBtn.type = "button";
@@ -2146,12 +2152,12 @@
             finBtn.textContent = "👥 Último usuario bajó";
             if (!activo || !espPrimeraParadaHecha(s)) { finBtn.disabled = true; }
             finBtn.addEventListener("click", function () { espMarkFinUsuarios(s, finBtn); });
-            actions.appendChild(finBtn);
+            finCol.appendChild(finBtn);
             if (activo && !espPrimeraParadaHecha(s)) {
               var nFin = document.createElement("div");
               nFin.className = "close-note";
               nFin.textContent = "Primero marca tu llegada a la empresa (la primera parada del itinerario).";
-              actions.appendChild(nFin);
+              finCol.appendChild(nFin);
             }
           }
         }
@@ -2161,19 +2167,19 @@
         if (esItin && espState.finUsuarios[s.folio]) {
           closeBtn.textContent = "🏠 Llegué a mi casa — cerrar servicio";
           closeBtn.addEventListener("click", function () { espCloseService(s); });
-          actions.appendChild(closeBtn);
+          finCol.appendChild(closeBtn);
         } else if (esItin && activo) {
           closeBtn.disabled = true;
           closeBtn.textContent = "⏹ Terminar servicio";
-          actions.appendChild(closeBtn);
+          finCol.appendChild(closeBtn);
           var nClose = document.createElement("div");
           nClose.className = "close-note";
           nClose.textContent = "En itinerario el servicio se cierra al llegar a tu casa, después de bajar al último usuario.";
-          actions.appendChild(nClose);
+          finCol.appendChild(nClose);
         } else {
           closeBtn.textContent = "⏹ Terminar servicio";
           closeBtn.addEventListener("click", function () { espCloseService(s); });
-          actions.appendChild(closeBtn);
+          (esItin ? finCol : actions).appendChild(closeBtn);
         }
         card.appendChild(actions);
 
@@ -2187,6 +2193,7 @@
           paradas.forEach(function (p, i) { ul.appendChild(renderParada(s, p, i)); });
           card.appendChild(ul);
         }
+        if (esItin) { card.appendChild(finCol); }
 
         var util = document.createElement("div");
         util.className = "util-row";
