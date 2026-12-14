@@ -337,7 +337,7 @@
           <h1>Punto a Punto · SETTEPI</h1>
           <span class="login-badge">Jose Hector Peregrina · GPS</span>
           <p class="sub">Entra con las placas de tu unidad, elige tu cliente y escribe tu contraseña.</p>
-          <p class="sub" style="text-align:center">App Punto a Punto · v41</p>
+          <p class="sub" style="text-align:center">App Punto a Punto · v42</p>
           <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
           <form id="loginForm" autocomplete="off">
             <div class="field">
@@ -2087,7 +2087,7 @@
           + '<div class="live-stat"><b class="lp-km">0.00</b><span>km recorridos</span></div>'
           + '<div class="live-stat"><b class="lp-time">00:00</b><span>tiempo</span></div>'
           + (esItin
-            ? '<div class="live-stat"><b class="lp-done">0/' + paradas.length + '</b><span>paradas</span></div>'
+            ? '<div class="live-stat"><b class="lp-done">0/' + Math.max(0, paradas.length - 1) + '</b><span>paradas</span></div>'
             : '<div class="live-stat"><b class="lp-done">' + (espState.enPunto[s.folio] ? "En punto" : "En ruta") + '</b><span>estatus</span></div>')
           + "</div>"
           + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>'
@@ -2126,18 +2126,24 @@
            a la tarjeta después de las paradas. */
         var finCol = document.createElement("div");
         finCol.className = "actions-col fin-col";
-        if (espState.enPunto[s.folio]) {
-          var pd = document.createElement("div");
-          pd.className = "punto-done";
-          pd.textContent = "📍 En el punto desde las " + espState.enPunto[s.folio] + " h";
-          actions.appendChild(pd);
-        } else {
-          var puntoBtn = document.createElement("button");
-          puntoBtn.type = "button";
-          puntoBtn.className = "btn btn-punto";
-          puntoBtn.textContent = "📍 Ya estoy en el punto";
-          puntoBtn.addEventListener("click", function () { espMarkEnPunto(s, puntoBtn); });
-          actions.appendChild(puntoBtn);
+        /* v42 (Hector, 2026-12-14): en itinerario el botón «Ya estoy
+           en el punto» NO se muestra: es el mismo punto que la primera
+           parada (la empresa), que no es usuario; la llegada a la
+           empresa se marca en esa parada y registra EN_PUNTO. */
+        if (!esItin) {
+          if (espState.enPunto[s.folio]) {
+            var pd = document.createElement("div");
+            pd.className = "punto-done";
+            pd.textContent = "📍 En el punto desde las " + espState.enPunto[s.folio] + " h";
+            actions.appendChild(pd);
+          } else {
+            var puntoBtn = document.createElement("button");
+            puntoBtn.type = "button";
+            puntoBtn.className = "btn btn-punto";
+            puntoBtn.textContent = "📍 Ya estoy en el punto";
+            puntoBtn.addEventListener("click", function () { espMarkEnPunto(s, puntoBtn); });
+            actions.appendChild(puntoBtn);
+          }
         }
         if (esItin) {
           if (espState.finUsuarios[s.folio]) {
@@ -2236,10 +2242,16 @@
         var esActual = !doneAt && !noSubioAt && espParadaActualId(s) === p.id;
         li.className = "stop" + (doneAt ? " done" : "") + (noSubioAt ? " nosubio" : "") + (esActual ? " actual" : "");
         li.id = "parada-" + p.id;
+        /* v42: la primera parada del itinerario es la EMPRESA (punto
+           de salida), no un usuario: sin número de usuario, sin botón
+           «No subió». Los usuarios se numeran desde 1 (la empresa
+           ocupa el índice 0, así el número visible es i). */
+        var esEmpresa = s.modo === "itinerario" && i === 0;
         var html =
-          '<div class="stop-num">' + (doneAt ? "✓" : (noSubioAt ? "✕" : (i + 1))) + "</div>"
+          '<div class="stop-num">' + (doneAt ? "✓" : (noSubioAt ? "✕" : (esEmpresa ? "🏢" : i))) + "</div>"
           + '<div class="stop-body">'
           + '<div class="stop-name">' + esc(p.nombre) + "</div>"
+          + (esEmpresa ? '<div class="stop-meta">Punto de salida · Empresa (no es usuario)</div>' : "")
           + '<div class="stop-meta">Hora programada: <span class="sched">' + esc(p.hora_programada || "—") + "</span></div>";
         if (doneAt) {
           html += '<div class="stop-done-note">Marcada a las ' + esc(doneAt) + " h</div>";
@@ -2255,8 +2267,10 @@
           html += '<a class="btn btn-maps" target="_blank" rel="noopener" href="' + esc(mapsLink(p.lat, p.lng)) + '">Abrir en Maps</a>';
         }
         if (!doneAt && !noSubioAt) {
-          html += '<button class="btn btn-board" type="button">Marcar parada</button>';
-          html += '<button class="btn btn-nosubio" type="button">No subió / No lo ocupa</button>';
+          html += '<button class="btn btn-board" type="button">' + (esEmpresa ? "Marcar llegada a la empresa" : "Marcar parada") + "</button>";
+          if (!esEmpresa) {
+            html += '<button class="btn btn-nosubio" type="button">No subió / No lo ocupa</button>';
+          }
         }
         html += "</div></div>";
         li.innerHTML = html;
@@ -2547,6 +2561,19 @@
             nota: "Parada marcada: " + p.nombre + (unitTag() || "")
           }).then(function () {
             espState.paradasHechas[p.id] = hora;
+            /* v42: en itinerario, marcar la empresa (primera parada)
+               también registra EN_PUNTO: es el mismo punto que el
+               botón «Ya estoy en el punto», que ya no se muestra. */
+            var listaP = espState.paradas[s.folio] || [];
+            if (s.modo === "itinerario" && listaP.length && listaP[0].id === p.id && !espState.enPunto[s.folio]) {
+              espState.enPunto[s.folio] = hora;
+              insertEventoEsp({
+                fecha: state.fecha, folio: s.folio, placas: driver.plate,
+                tipo_evento: "EN_PUNTO", parada: null,
+                lat: pos ? pos.lat : null, lng: pos ? pos.lng : null,
+                km: null, nota: "Unidad en el punto de inicio" + (unitTag() || "")
+              }).catch(function () {});
+            }
             sonarMarca();
             toast("Parada marcada: " + p.nombre);
             renderEspDay();
@@ -2682,7 +2709,7 @@
         var s = espServicioDe(espTrip.folio);
         if (dEl && s) {
           if (s.modo === "itinerario") {
-            var lista = espState.paradas[s.folio] || [];
+            var lista = (espState.paradas[s.folio] || []).slice(1); // sin la empresa: no es usuario (v42)
             var n = 0;
             lista.forEach(function (p) { if (espState.paradasHechas[p.id] || espState.paradasNoSubio[p.id]) { n++; } });
             dEl.textContent = n + "/" + lista.length;
