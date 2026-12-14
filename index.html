@@ -931,7 +931,7 @@
         box.innerHTML = "";
         var sigPend = (!trip.active && !trip.starting) ? siguienteGrupoPendiente() : null;
         var abiertoSrv = grupoAbiertoServidor();
-        state.groups.forEach(function (g) {
+        gruposEnOrdenHorario().forEach(function (g) {
           if (closedGroups[g.key]) { return; }
           var card = document.createElement("article");
           card.className = "trip" + (trip.active && trip.groupKey === g.key ? " active" : "") + (closedGroups[g.key] ? " closed" : "");
