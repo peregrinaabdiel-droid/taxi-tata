@@ -169,6 +169,10 @@
       .live-stat b { display: block; font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
       .live-stat span { font-size: 12px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
       .gps-line { margin-top: 8px; font-size: 13px; color: var(--ink-soft); display: flex; align-items: center; gap: 7px; }
+      .tramo-line { margin-top: 8px; font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+      .tramo-line.privado { color: #b3540a; }
+      .tramo-line.servicio { color: var(--ok); }
+      @media (prefers-color-scheme: dark) { .tramo-line.privado { color: #e8935a; } }
       .gps-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: 0 0 auto; }
       .gps-dot.bad { background: var(--danger); }
       .gps-dot.wait { background: var(--accent); }
@@ -297,6 +301,10 @@
       #espContent .actions-col { display: grid; gap: 10px; margin: 4px 18px 14px; }
       #espContent .btn-punto { background: var(--panel); color: var(--accent); border: 2px solid var(--accent); }
       #espContent .punto-done { background: var(--ok-soft); color: var(--ok); border-radius: 12px; padding: 12px; font-weight: 800; text-align: center; font-size: 15px; }
+      #espContent .btn-fin { background: var(--accent); color: var(--accent-ink); width: 100%; font-size: 16px; min-height: 52px; }
+      #espContent .btn-fin:disabled { opacity: .45; }
+      #espContent .fin-done { background: var(--accent-soft); color: var(--ink); border-radius: 12px; padding: 12px; font-weight: 800; text-align: center; font-size: 15px; }
+      #espContent .close-note { font-size: 13px; color: var(--ink-soft); text-align: center; }
       #espContent .util-row { display: grid; gap: 10px; margin: 0 18px 16px; }
       #espContent .stops-title { margin: 2px 18px 0; font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }
       #espContent .stop.done .stop-name { text-decoration: line-through; }
@@ -322,6 +330,7 @@
           <h1>Punto a Punto · SETTEPI</h1>
           <span class="login-badge">Jose Hector Peregrina · GPS</span>
           <p class="sub">Entra con las placas de tu unidad, elige tu cliente y, si eres de TCS TATA, escribe tu contraseña.</p>
+          <p class="sub" style="text-align:center">App Punto a Punto · v37</p>
           <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
           <form id="loginForm" autocomplete="off">
             <div class="field">
@@ -1686,14 +1695,25 @@
       }
 
 
-      /* ================= SERVICIOS ESPECIALES (v36) =================
+      /* ================= SERVICIOS ESPECIALES (v37) =================
          Flujo para clientes distintos de TCS TATA: los servicios del
          día salen de servicios_especiales y TODOS los eventos van a
          eventos_especiales (nunca a la tabla eventos del taxi).
          Si las tablas de especiales aún no existen, las consultas
          fallan y este flujo muestra «sin datos» sin tocar el del taxi.
          Sin geocerca en especiales v1: las marcas se registran con el
-         GPS actual. */
+         GPS actual.
+         v37 — Itinerario casa a casa (solo modo 'itinerario'): el
+         recorrido se registra COMPLETO desde la casa del operador
+         (INICIO con nota «CASA») hasta su regreso a casa (TERMINO con
+         los km totales). La primera PARADA (empresa/origen) abre el
+         tramo visible para el cliente y la marca nueva FIN_USUARIOS
+         («Último usuario bajó») lo cierra; los tramos casa→empresa y
+         último usuario→casa son privados y el Monitor los recorta en
+         la «Versión cliente». Con el viaje abierto, el TERMINO normal
+         no puede cerrar un itinerario antes de FIN_USUARIOS: el
+         cierre final es con «Llegué a mi casa — cerrar servicio».
+         Modo 'libre' y RECONOCIMIENTO quedan como en la v36. */
       function sbGetEsp(path) {
         return fetch(SB_URL + "/rest/v1/" + path, { headers: sbHeaders() }).then(function (r) {
           if (!r.ok) { throw new Error("HTTP " + r.status); }
@@ -1716,12 +1736,36 @@
         paradas: {},          // folio -> [paradas_especiales]
         cerrados: {},         // folio -> { hora, km } (evento TERMINO de hoy)
         enPunto: {},          // folio -> "HH:MM" (evento EN_PUNTO de hoy)
-        paradasHechas: {}     // paradas_especiales.id -> "HH:MM" (evento PARADA de hoy)
+        paradasHechas: {},    // paradas_especiales.id -> "HH:MM" (evento PARADA de hoy)
+        finUsuarios: {}       // folio -> "HH:MM" (evento FIN_USUARIOS de hoy, solo itinerario)
       };
       function espServicioDe(folio) {
         var found = null;
         espState.servicios.forEach(function (s) { if (s.folio === folio) { found = s; } });
         return found;
+      }
+      /* ---------- Tramos del itinerario casa a casa (v37) ----------
+         «casa-empresa»: del INICIO (salida de casa) a la primera
+         PARADA (empresa/origen). «servicio»: de la primera PARADA a
+         FIN_USUARIOS (último usuario bajó), es lo que ve el cliente.
+         «regreso»: de FIN_USUARIOS al TERMINO en casa del operador. */
+      function espPrimeraParadaHecha(s) {
+        var lista = espState.paradas[s.folio] || [];
+        return !!(lista.length && espState.paradasHechas[lista[0].id]);
+      }
+      function espTramoDe(s) {
+        if (espState.finUsuarios[s.folio]) { return "regreso"; }
+        if (espPrimeraParadaHecha(s)) { return "servicio"; }
+        return "casa-empresa";
+      }
+      function espTramoTexto(s) {
+        var t = espTramoDe(s);
+        if (t === "regreso") { return "🏠 Tramo privado (regreso a casa)"; }
+        if (t === "servicio") { return "🟢 En servicio"; }
+        return "🏠 Tramo privado (casa → empresa)";
+      }
+      function espTramoClase(s) {
+        return espTramoDe(s) === "servicio" ? "servicio" : "privado";
       }
       function fetchServiciosEsp(fecha, placas, cliente) {
         var url = "servicios_especiales?select=*"
@@ -1775,12 +1819,15 @@
         espState.cerrados = {};
         espState.enPunto = {};
         espState.paradasHechas = {};
+        espState.finUsuarios = {};
         (rows || []).forEach(function (e) {
           var hora = horaLocalStr(new Date(e.created_at));
           if (e.tipo_evento === "TERMINO") {
             espState.cerrados[e.folio] = { hora: hora, km: e.km };
           } else if (e.tipo_evento === "EN_PUNTO") {
             if (!espState.enPunto[e.folio]) { espState.enPunto[e.folio] = hora; }
+          } else if (e.tipo_evento === "FIN_USUARIOS") {
+            if (!espState.finUsuarios[e.folio]) { espState.finUsuarios[e.folio] = hora; }
           } else if (e.tipo_evento === "PARADA" && e.parada) {
             var lista = espState.paradas[e.folio] || [];
             lista.forEach(function (p) {
@@ -1985,7 +2032,8 @@
             ? '<div class="live-stat"><b class="lp-done">0/' + paradas.length + '</b><span>paradas</span></div>'
             : '<div class="live-stat"><b class="lp-done">' + (espState.enPunto[s.folio] ? "En punto" : "En ruta") + '</b><span>estatus</span></div>')
           + "</div>"
-          + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>';
+          + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>'
+          + (esItin ? '<div class="tramo-line lp-tramo ' + espTramoClase(s) + '">' + espTramoTexto(s) + "</div>" : "");
         card.appendChild(live);
 
         var startRow = document.createElement("div");
@@ -1993,11 +2041,17 @@
         var startBtn = document.createElement("button");
         startBtn.type = "button";
         startBtn.className = "btn btn-dark btn-start";
-        startBtn.textContent = "▶ Iniciar recorrido";
+        startBtn.textContent = esItin ? "🏠 Iniciar recorrido desde mi casa" : "▶ Iniciar recorrido";
         if (activo) { startBtn.disabled = true; startBtn.textContent = "Recorrido en curso"; }
         else if (espTrip.active || espTrip.starting) { startBtn.disabled = true; }
         startBtn.addEventListener("click", function () { espStartService(s, startBtn); });
         startRow.appendChild(startBtn);
+        if (esItin && !activo) {
+          var nCasa = document.createElement("div");
+          nCasa.className = "start-note";
+          nCasa.textContent = "El recorrido se registra completo: de tu casa a la empresa y de regreso a tu casa. Al cliente solo se le comparte el tramo del servicio (de la empresa al último usuario).";
+          startRow.appendChild(nCasa);
+        }
         if (espTrip.active && !activo) {
           var nEsp = document.createElement("div");
           nEsp.className = "start-note";
@@ -2021,12 +2075,48 @@
           puntoBtn.addEventListener("click", function () { espMarkEnPunto(s, puntoBtn); });
           actions.appendChild(puntoBtn);
         }
+        if (esItin) {
+          if (espState.finUsuarios[s.folio]) {
+            var fd = document.createElement("div");
+            fd.className = "fin-done";
+            fd.textContent = "👥 Último usuario bajó a las " + espState.finUsuarios[s.folio] + " h · vas en tramo privado de regreso a tu casa";
+            actions.appendChild(fd);
+          } else {
+            var finBtn = document.createElement("button");
+            finBtn.type = "button";
+            finBtn.className = "btn btn-fin";
+            finBtn.textContent = "👥 Último usuario bajó";
+            if (!activo || !espPrimeraParadaHecha(s)) { finBtn.disabled = true; }
+            finBtn.addEventListener("click", function () { espMarkFinUsuarios(s, finBtn); });
+            actions.appendChild(finBtn);
+            if (activo && !espPrimeraParadaHecha(s)) {
+              var nFin = document.createElement("div");
+              nFin.className = "close-note";
+              nFin.textContent = "Primero marca tu llegada a la empresa (la primera parada del itinerario).";
+              actions.appendChild(nFin);
+            }
+          }
+        }
         var closeBtn = document.createElement("button");
         closeBtn.type = "button";
         closeBtn.className = "btn btn-close-trip";
-        closeBtn.textContent = "⏹ Terminar servicio";
-        closeBtn.addEventListener("click", function () { espCloseService(s); });
-        actions.appendChild(closeBtn);
+        if (esItin && espState.finUsuarios[s.folio]) {
+          closeBtn.textContent = "🏠 Llegué a mi casa — cerrar servicio";
+          closeBtn.addEventListener("click", function () { espCloseService(s); });
+          actions.appendChild(closeBtn);
+        } else if (esItin && activo) {
+          closeBtn.disabled = true;
+          closeBtn.textContent = "⏹ Terminar servicio";
+          actions.appendChild(closeBtn);
+          var nClose = document.createElement("div");
+          nClose.className = "close-note";
+          nClose.textContent = "En itinerario el servicio se cierra al llegar a tu casa, después de bajar al último usuario.";
+          actions.appendChild(nClose);
+        } else {
+          closeBtn.textContent = "⏹ Terminar servicio";
+          closeBtn.addEventListener("click", function () { espCloseService(s); });
+          actions.appendChild(closeBtn);
+        }
         card.appendChild(actions);
 
         if (esItin && paradas.length) {
@@ -2280,7 +2370,7 @@
             tipo_evento: "INICIO", parada: null,
             lat: pos ? pos.lat : null, lng: pos ? pos.lng : null,
             km: null,
-            nota: "Inicio de servicio" + (unitTag() || "")
+            nota: (s.modo === "itinerario" ? "CASA · Inicio de servicio (salida de casa)" : "Inicio de servicio") + (unitTag() || "")
           });
           document.body.classList.add("has-sosbar");
           updateSosCoord(s);
@@ -2291,7 +2381,9 @@
           startKeepAlive();
           espRequestWakeLock();
           sonarMarca();
-          toast("Recorrido iniciado: folio " + s.folio + " · " + (s.cliente || ""));
+          toast(s.modo === "itinerario"
+            ? "Recorrido iniciado desde tu casa: folio " + s.folio + " · " + (s.cliente || "")
+            : "Recorrido iniciado: folio " + s.folio + " · " + (s.cliente || ""));
         }).catch(function () {
           espTrip.starting = false;
           if (btn) { btn.disabled = false; }
@@ -2375,8 +2467,42 @@
           toast("No se pudo registrar la parada. Inténtalo de nuevo.", true);
         });
       }
+      /* Marca FIN_USUARIOS (v37, solo itinerario): el último usuario
+         bajó. Desde aquí el tramo es privado (regreso a casa) y el
+         servicio ya solo se puede cerrar con «Llegué a mi casa». */
+      function espMarkFinUsuarios(s, btn) {
+        if (btn) { btn.disabled = true; }
+        getPosition().then(function (pos) {
+          var hora = horaAhora();
+          return insertEventoEsp({
+            fecha: state.fecha, folio: s.folio, placas: driver.plate,
+            tipo_evento: "FIN_USUARIOS", parada: null,
+            lat: pos ? pos.lat : null, lng: pos ? pos.lng : null,
+            km: null,
+            nota: "Último usuario bajó · inicia tramo privado de regreso a casa" + (unitTag() || "")
+          }).then(function () {
+            espState.finUsuarios[s.folio] = hora;
+            sonarMarca();
+            toast("Último usuario bajó. Vas en tramo privado de regreso a tu casa; al llegar, cierra con «Llegué a mi casa — cerrar servicio».");
+            renderEspDay();
+          });
+        }).catch(function () {
+          if (btn) { btn.disabled = false; }
+          toast("No se pudo registrar la marca. Inténtalo de nuevo.", true);
+        });
+      }
       function espCloseService(s) {
-        if (!window.confirm("¿Terminar el servicio del folio " + s.folio + " (" + (s.cliente || "") + ")? Quedará cerrado y saldrá de tu vista del día.")) { return; }
+        /* Candado v37 (itinerario casa a casa): con el viaje de este
+           folio abierto, el TERMINO normal NO cierra el servicio
+           antes de FIN_USUARIOS; el cierre final es al llegar a casa. */
+        if (s.modo === "itinerario" && espTrip.active && espTrip.folio === s.folio && !espState.finUsuarios[s.folio]) {
+          toast("Este servicio se cierra al llegar a tu casa, después de marcar «Último usuario bajó».", true);
+          return;
+        }
+        var msgCerrar = (s.modo === "itinerario" && espState.finUsuarios[s.folio])
+          ? "¿Ya llegaste a tu casa? Se cerrará el servicio del folio " + s.folio + " (" + (s.cliente || "") + ") con los km totales del recorrido completo, de casa a casa."
+          : "¿Terminar el servicio del folio " + s.folio + " (" + (s.cliente || "") + ")? Quedará cerrado y saldrá de tu vista del día.";
+        if (!window.confirm(msgCerrar)) { return; }
         var eraActivo = espTrip.active && espTrip.folio === s.folio;
         getPosition().then(function (pos) {
           var kmFinal = eraActivo ? espTrip.km : null;
@@ -2450,6 +2576,11 @@
           } else {
             dEl.textContent = espState.enPunto[s.folio] ? "En punto" : "En ruta";
           }
+        }
+        var tramoEl = card.querySelector(".lp-tramo");
+        if (tramoEl && s && s.modo === "itinerario") {
+          tramoEl.textContent = espTramoTexto(s);
+          tramoEl.className = "tramo-line lp-tramo " + espTramoClase(s);
         }
         var dot = card.querySelector(".lp-dot");
         var gps = card.querySelector(".lp-gps");
@@ -2567,6 +2698,7 @@
             var labels = {
               INICIO: "Inicio de servicio",
               EN_PUNTO: "Ya estoy en el punto",
+              FIN_USUARIOS: "Último usuario bajó",
               TERMINO: "Término de servicio",
               SOS: "SOS"
             };
