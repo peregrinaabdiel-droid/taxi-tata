@@ -308,6 +308,13 @@
       #espContent .util-row { display: grid; gap: 10px; margin: 0 18px 16px; }
       #espContent .stops-title { margin: 2px 18px 0; font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }
       #espContent .stop.done .stop-name { text-decoration: line-through; }
+      /* ===== v38: parada no abordada (NO_SUBIO) y parada actual ===== */
+      #espContent .stop.nosubio .stop-num { background: var(--panel-2); border-color: var(--line); color: var(--ink-soft); }
+      #espContent .stop.nosubio .stop-name { text-decoration: line-through; color: var(--ink-soft); }
+      #espContent .stop-nosubio-note { color: var(--danger); font-weight: 700; font-size: 14px; margin-top: 3px; }
+      #espContent .btn-nosubio { background: var(--panel); color: var(--danger); border: 1.5px solid var(--danger); min-height: 52px; padding: 10px 14px; font-size: 15px; flex: 1 1 150px; }
+      #espContent .stop.actual { background: var(--accent-soft); border-radius: 12px; padding-left: 10px; padding-right: 10px; }
+      #espContent .stop-actual-note { color: var(--accent); font-weight: 800; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; margin-top: 3px; }
       /* ===== v36: distintivos de propósito y reconocimiento de ruta ===== */
       .purpose-badge { margin-left: auto; font-size: 12.5px; font-weight: 800; letter-spacing: .03em; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
       .purpose-definida { background: var(--accent-soft); color: var(--ink); border: 1.5px solid var(--accent); }
@@ -330,7 +337,7 @@
           <h1>Punto a Punto · SETTEPI</h1>
           <span class="login-badge">Jose Hector Peregrina · GPS</span>
           <p class="sub">Entra con las placas de tu unidad, elige tu cliente y, si eres de TCS TATA, escribe tu contraseña.</p>
-          <p class="sub" style="text-align:center">App Punto a Punto · v37</p>
+          <p class="sub" style="text-align:center">App Punto a Punto · v38</p>
           <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
           <form id="loginForm" autocomplete="off">
             <div class="field">
@@ -341,6 +348,7 @@
               <label for="loginCliente">Cliente</label>
               <select id="loginCliente">
                 <option value="TCS TATA" selected>TCS TATA</option>
+                <option value="TASKUS">TASKUS</option>
               </select>
             </div>
             <div class="field" id="passField">
@@ -1713,7 +1721,12 @@
          la «Versión cliente». Con el viaje abierto, el TERMINO normal
          no puede cerrar un itinerario antes de FIN_USUARIOS: el
          cierre final es con «Llegué a mi casa — cerrar servicio».
-         Modo 'libre' y RECONOCIMIENTO quedan como en la v36. */
+         Modo 'libre' y RECONOCIMIENTO quedan como en la v36.
+         v38 — Selector de cliente con «TCS TATA» y «TASKUS» fijos, y
+         en modo 'itinerario' cada parada pendiente trae el botón
+         «No subió / No lo ocupa»: deja el evento NO_SUBIO en
+         eventos_especiales, marca la parada como no abordada y la
+         siguiente parada pendiente queda como la actual. */
       function sbGetEsp(path) {
         return fetch(SB_URL + "/rest/v1/" + path, { headers: sbHeaders() }).then(function (r) {
           if (!r.ok) { throw new Error("HTTP " + r.status); }
@@ -1737,6 +1750,7 @@
         cerrados: {},         // folio -> { hora, km } (evento TERMINO de hoy)
         enPunto: {},          // folio -> "HH:MM" (evento EN_PUNTO de hoy)
         paradasHechas: {},    // paradas_especiales.id -> "HH:MM" (evento PARADA de hoy)
+        paradasNoSubio: {},   // paradas_especiales.id -> "HH:MM" (evento NO_SUBIO de hoy, solo itinerario)
         finUsuarios: {}       // folio -> "HH:MM" (evento FIN_USUARIOS de hoy, solo itinerario)
       };
       function espServicioDe(folio) {
@@ -1819,6 +1833,7 @@
         espState.cerrados = {};
         espState.enPunto = {};
         espState.paradasHechas = {};
+        espState.paradasNoSubio = {};
         espState.finUsuarios = {};
         (rows || []).forEach(function (e) {
           var hora = horaLocalStr(new Date(e.created_at));
@@ -1833,6 +1848,13 @@
             lista.forEach(function (p) {
               if (p.nombre === e.parada && !espState.paradasHechas[p.id]) {
                 espState.paradasHechas[p.id] = hora;
+              }
+            });
+          } else if (e.tipo_evento === "NO_SUBIO" && e.parada) {
+            var listaNs = espState.paradas[e.folio] || [];
+            listaNs.forEach(function (p) {
+              if (p.nombre === e.parada && !espState.paradasNoSubio[p.id]) {
+                espState.paradasNoSubio[p.id] = hora;
               }
             });
           }
@@ -1867,18 +1889,21 @@
         showView(false);
         loadEspDay(state.fecha);
       }
-      /* El selector de cliente se alimenta con los clientes DISTINTOS
-         que tengan servicios HOY en servicios_especiales; «TCS TATA»
-         va fijo. Si la consulta falla (tablas aún no creadas), queda
-         solo la opción fija y el flujo del taxi sigue normal. */
+      /* El selector de cliente trae FIJAS las opciones «TCS TATA» y
+         «TASKUS» (v38: TASKUS siempre, aunque la tabla de especiales
+         no exista o no tenga servicios hoy) y además se alimenta con
+         los clientes DISTINTOS que tengan servicios HOY en
+         servicios_especiales, sin duplicar. Si la consulta falla
+         (tablas aún no creadas), quedan las opciones fijas y el flujo
+         del taxi sigue normal. */
       function cargarClientesEsp() {
         var hoy = fechaStr(new Date());
         sbGetEsp("servicios_especiales?select=cliente&fecha=eq." + encodeURIComponent(hoy) + "&order=cliente.asc")
           .then(function (rows) {
-            var seen = {}, sel = $("loginCliente");
+            var seen = { "TCS TATA": true, "TASKUS": true }, sel = $("loginCliente");
             (rows || []).forEach(function (r) {
               var c = String(r.cliente || "").trim();
-              if (!c || seen[normCliente(c)] || normCliente(c) === "TCS TATA") { return; }
+              if (!c || seen[normCliente(c)]) { return; }
               seen[normCliente(c)] = true;
               var o = document.createElement("option");
               o.value = c;
@@ -1886,7 +1911,7 @@
               sel.appendChild(o);
             });
           })
-          .catch(function () { /* sin tablas de especiales: solo TCS TATA */ })
+          .catch(function () { /* sin tablas de especiales: solo las opciones fijas */ })
           .then(function () { restaurarSesionLogin(); });
       }
       var sesionRestaurada = false;
@@ -2153,31 +2178,55 @@
 
         return card;
       }
+      /* La parada actual del itinerario: la primera pendiente (ni
+         marcada ni «no subió») del servicio. */
+      function espParadaActualId(s) {
+        var lista = espState.paradas[s.folio] || [];
+        for (var j = 0; j < lista.length; j++) {
+          if (!espState.paradasHechas[lista[j].id] && !espState.paradasNoSubio[lista[j].id]) {
+            return lista[j].id;
+          }
+        }
+        return null;
+      }
       function renderParada(s, p, i) {
         var li = document.createElement("li");
         var doneAt = espState.paradasHechas[p.id];
-        li.className = "stop" + (doneAt ? " done" : "");
+        var noSubioAt = espState.paradasNoSubio[p.id];
+        var esActual = !doneAt && !noSubioAt && espParadaActualId(s) === p.id;
+        li.className = "stop" + (doneAt ? " done" : "") + (noSubioAt ? " nosubio" : "") + (esActual ? " actual" : "");
         li.id = "parada-" + p.id;
         var html =
-          '<div class="stop-num">' + (doneAt ? "✓" : (i + 1)) + "</div>"
+          '<div class="stop-num">' + (doneAt ? "✓" : (noSubioAt ? "✕" : (i + 1))) + "</div>"
           + '<div class="stop-body">'
           + '<div class="stop-name">' + esc(p.nombre) + "</div>"
           + '<div class="stop-meta">Hora programada: <span class="sched">' + esc(p.hora_programada || "—") + "</span></div>";
         if (doneAt) {
           html += '<div class="stop-done-note">Marcada a las ' + esc(doneAt) + " h</div>";
         }
+        if (noSubioAt) {
+          html += '<div class="stop-nosubio-note">No subió · marcada a las ' + esc(noSubioAt) + " h</div>";
+        }
+        if (esActual) {
+          html += '<div class="stop-actual-note">Siguiente parada</div>';
+        }
         html += '<div class="stop-actions">';
         if (p.lat != null && p.lng != null) {
           html += '<a class="btn btn-maps" target="_blank" rel="noopener" href="' + esc(mapsLink(p.lat, p.lng)) + '">Abrir en Maps</a>';
         }
-        if (!doneAt) {
+        if (!doneAt && !noSubioAt) {
           html += '<button class="btn btn-board" type="button">Marcar parada</button>';
+          html += '<button class="btn btn-nosubio" type="button">No subió / No lo ocupa</button>';
         }
         html += "</div></div>";
         li.innerHTML = html;
         var btn = li.querySelector(".btn-board");
         if (btn) {
           btn.addEventListener("click", function () { espMarkParada(s, p, btn); });
+        }
+        var btnNs = li.querySelector(".btn-nosubio");
+        if (btnNs) {
+          btnNs.addEventListener("click", function () { espMarkNoSubio(s, p, btnNs); });
         }
         return li;
       }
@@ -2467,6 +2516,30 @@
           toast("No se pudo registrar la parada. Inténtalo de nuevo.", true);
         });
       }
+      /* Marca NO_SUBIO (v38, solo itinerario): el usuario de esta
+         parada no subió / no lo ocupa. La parada queda resuelta como
+         no abordada y la siguiente pendiente pasa a ser la actual. */
+      function espMarkNoSubio(s, p, btn) {
+        if (btn) { btn.disabled = true; }
+        getPosition().then(function (pos) {
+          var hora = horaAhora();
+          return insertEventoEsp({
+            fecha: state.fecha, folio: s.folio, placas: driver.plate,
+            tipo_evento: "NO_SUBIO", parada: p.nombre,
+            lat: pos ? pos.lat : null, lng: pos ? pos.lng : null,
+            km: null,
+            nota: "No lo ocupa / no subió" + (unitTag() || "")
+          }).then(function () {
+            espState.paradasNoSubio[p.id] = hora;
+            sonarMarca();
+            toast("Parada marcada como no abordada: " + p.nombre);
+            renderEspDay();
+          });
+        }).catch(function () {
+          if (btn) { btn.disabled = false; }
+          toast("No se pudo registrar la marca. Inténtalo de nuevo.", true);
+        });
+      }
       /* Marca FIN_USUARIOS (v37, solo itinerario): el último usuario
          bajó. Desde aquí el tramo es privado (regreso a casa) y el
          servicio ya solo se puede cerrar con «Llegué a mi casa». */
@@ -2571,7 +2644,7 @@
           if (s.modo === "itinerario") {
             var lista = espState.paradas[s.folio] || [];
             var n = 0;
-            lista.forEach(function (p) { if (espState.paradasHechas[p.id]) { n++; } });
+            lista.forEach(function (p) { if (espState.paradasHechas[p.id] || espState.paradasNoSubio[p.id]) { n++; } });
             dEl.textContent = n + "/" + lista.length;
           } else {
             dEl.textContent = espState.enPunto[s.folio] ? "En punto" : "En ruta";
@@ -2699,6 +2772,7 @@
               INICIO: "Inicio de servicio",
               EN_PUNTO: "Ya estoy en el punto",
               FIN_USUARIOS: "Último usuario bajó",
+              NO_SUBIO: "No subió / no lo ocupa",
               TERMINO: "Término de servicio",
               SOS: "SOS"
             };
