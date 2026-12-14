@@ -337,7 +337,7 @@
           <h1>Punto a Punto · SETTEPI</h1>
           <span class="login-badge">Jose Hector Peregrina · GPS</span>
           <p class="sub">Entra con las placas de tu unidad, elige tu cliente y, si eres de TCS TATA, escribe tu contraseña.</p>
-          <p class="sub" style="text-align:center">App Punto a Punto · v38</p>
+          <p class="sub" style="text-align:center">App Punto a Punto · v39</p>
           <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
           <form id="loginForm" autocomplete="off">
             <div class="field">
@@ -372,7 +372,7 @@
           <button class="btn btn-ghost logout" id="logoutBtn" type="button">Cambiar</button>
         </div>
 
-        <div class="daybar" id="daybar" role="tablist" aria-label="Día de la semana 49"></div>
+        <div class="daybar" id="daybar" role="tablist" aria-label="Día de la semana"></div>
         <div class="date-row">
           <label for="dateInput">Otro día:</label>
           <input type="date" id="dateInput" />
@@ -750,22 +750,39 @@
         showView(false);
       });
 
-      /* ================= Días (Semana 49) ================= */
-      var WEEK = [
-        { fecha: "2026-12-07", dow: "Lun", num: "7" },
-        { fecha: "2026-12-08", dow: "Mar", num: "8" },
-        { fecha: "2026-12-09", dow: "Mié", num: "9" },
-        { fecha: "2026-12-10", dow: "Jue", num: "10" },
-        { fecha: "2026-12-11", dow: "Vie", num: "11" },
-        { fecha: "2026-12-12", dow: "Sáb", num: "12" },
-        { fecha: "2026-12-13", dow: "Dom", num: "13" }
-      ];
-      var DOW_FULL = { "2026-12-07": "Lunes 7", "2026-12-08": "Martes 8", "2026-12-09": "Miércoles 9",
-        "2026-12-10": "Jueves 10", "2026-12-11": "Viernes 11", "2026-12-12": "Sábado 12", "2026-12-13": "Domingo 13" };
+      /* ================= Días (semana dinámica) ================= */
+      /* v39: la barra ya no es una semana fija en código. Muestra los
+         7 días (lunes a domingo) de la semana que contiene la fecha
+         seleccionada y se recalcula cuando la fecha cae en otra
+         semana (al entrar es la de hoy; ver buildDaybar). */
+      var DOW_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+      var DOW_NAMES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+      var MONTH_NAMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+      function semanaDe(fecha) {
+        var d = new Date(fecha + "T12:00:00");
+        var desdeLunes = (d.getDay() + 6) % 7; // 0 = lunes … 6 = domingo
+        d.setDate(d.getDate() - desdeLunes);
+        var out = [];
+        for (var i = 0; i < 7; i++) {
+          out.push({ fecha: fechaStr(d), dow: DOW_SHORT[d.getDay()], num: String(d.getDate()) });
+          d.setDate(d.getDate() + 1);
+        }
+        return out;
+      }
+      function dowFull(fecha) {
+        var d = new Date(fecha + "T12:00:00");
+        return DOW_NAMES[d.getDay()] + " " + d.getDate();
+      }
+      function mesDe(fecha) {
+        var d = new Date(fecha + "T12:00:00");
+        return MONTH_NAMES[d.getMonth()];
+      }
+      var WEEK = semanaDe(fechaStr(new Date()));
 
       var todayStr = fechaStr(new Date());
       var state = {
-        fecha: WEEK.some(function (d) { return d.fecha === todayStr; }) ? todayStr : "2026-12-07",
+        fecha: todayStr,
         groups: [] // [{key, turno, tipo, stops:[...]}]
       };
       var doneStops = {}; // programacion.id -> "HH:MM"
@@ -823,6 +840,11 @@
       }
 
       function buildDaybar() {
+        // Si la fecha seleccionada cayó en otra semana, la barra se
+        // reconstruye con la semana de esa fecha.
+        if (!WEEK.some(function (d) { return d.fecha === state.fecha; })) {
+          WEEK = semanaDe(state.fecha);
+        }
         var bar = $("daybar");
         bar.innerHTML = "";
         WEEK.forEach(function (d) {
@@ -830,7 +852,7 @@
           b.type = "button";
           b.className = "day-chip" + (d.fecha === state.fecha ? " sel" : "") + (d.fecha === todayStr ? " today" : "");
           b.innerHTML = "<b>" + d.num + "</b><span>" + d.dow + "</span>";
-          b.setAttribute("aria-label", (DOW_FULL[d.fecha] || d.fecha) + " de diciembre");
+          b.setAttribute("aria-label", dowFull(d.fecha) + " de " + mesDe(d.fecha));
           b.addEventListener("click", function () { selectFecha(d.fecha); });
           bar.appendChild(b);
         });
