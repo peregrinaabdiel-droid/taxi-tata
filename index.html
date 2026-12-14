@@ -300,6 +300,16 @@
       #espContent .util-row { display: grid; gap: 10px; margin: 0 18px 16px; }
       #espContent .stops-title { margin: 2px 18px 0; font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }
       #espContent .stop.done .stop-name { text-decoration: line-through; }
+      /* ===== v36: distintivos de propósito y reconocimiento de ruta ===== */
+      .purpose-badge { margin-left: auto; font-size: 12.5px; font-weight: 800; letter-spacing: .03em; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+      .purpose-definida { background: var(--accent-soft); color: var(--ink); border: 1.5px solid var(--accent); }
+      .purpose-definir { background: var(--panel-2); color: var(--ink); border: 1.5px dashed #b3540a; }
+      .purpose-reco { background: var(--ok-soft); color: var(--ink); border: 1.5px solid var(--ok); }
+      #espRecoPanel { margin-bottom: 18px; }
+      #espRecoPanel .reco-body { padding: 0 16px 16px; }
+      #espRecoPanel .reco-desc { margin: 0 0 12px; color: var(--ink-soft); font-size: 14.5px; }
+      #espRecoPanel form { margin-top: 4px; }
+      #espRecoPanel .reco-actions { display: grid; gap: 10px; margin-top: 4px; }
     </style>
   </head>
   <body>
@@ -361,6 +371,38 @@
         </div>
         <div id="espContent" class="hidden">
           <div class="loading">Cargando tus servicios del día…</div>
+        </div>
+        <div id="espRecoPanel" class="hidden">
+          <article class="trip">
+            <div class="trip-head">
+              <span class="trip-kind kind-out">MAPEO NUEVO</span>
+              <h2>Reconocimiento de ruta</h2>
+              <span class="purpose-badge purpose-reco">Reconocimiento · Mapeo nuevo</span>
+            </div>
+            <div class="reco-body">
+              <p class="reco-desc">¿Vas a levantar una ruta nueva? Inicia un reconocimiento: tu recorrido se graba con GPS y con eso se arma el mapeo nuevo. No necesitas tener un servicio asignado.</p>
+              <button class="btn btn-accent" id="recoOpenBtn" type="button">🧭 Reconocimiento de ruta</button>
+              <form id="recoForm" class="hidden" autocomplete="off">
+                <div class="field">
+                  <label for="recoCliente">Cliente</label>
+                  <input id="recoCliente" type="text" placeholder="Ej. AFRICAM" required />
+                </div>
+                <div class="field">
+                  <label for="recoRuta">Nombre de la ruta o servicio</label>
+                  <input id="recoRuta" type="text" placeholder="Ej. Ruta nueva planta — centro" required />
+                </div>
+                <div class="field">
+                  <label for="recoNombre">Tu nombre</label>
+                  <input id="recoNombre" type="text" placeholder="Tu nombre completo" required />
+                </div>
+                <div class="login-error" id="recoError"></div>
+                <div class="reco-actions">
+                  <button class="btn btn-dark btn-start" id="recoStartBtn" type="submit">▶ Iniciar reconocimiento</button>
+                  <button class="btn btn-ghost" id="recoCancelBtn" type="button">Cancelar</button>
+                </div>
+              </form>
+            </div>
+          </article>
         </div>
 
         <div id="histView" class="hidden">
@@ -1327,6 +1369,7 @@
         $("dayContent").classList.toggle("hidden", hist || esp);
         $("espContent").classList.toggle("hidden", !esp || hist);
         $("histView").classList.toggle("hidden", !hist);
+        if (typeof actualizarRecoPanel === "function") { actualizarRecoPanel(); }
         if (hist && (!histLoaded || histFecha !== state.fecha)) { loadHistAny(); }
       }
       function loadHist() {
@@ -1643,7 +1686,7 @@
       }
 
 
-      /* ================= SERVICIOS ESPECIALES (v35) =================
+      /* ================= SERVICIOS ESPECIALES (v36) =================
          Flujo para clientes distintos de TCS TATA: los servicios del
          día salen de servicios_especiales y TODOS los eventos van a
          eventos_especiales (nunca a la tabla eventos del taxi).
@@ -1686,8 +1729,16 @@
           + "&placas=eq." + encodeURIComponent(placas)
           + "&order=hora_inicio.asc,folio.asc";
         return sbGetEsp(url).then(function (rows) {
-          return (rows || []).filter(function (s) {
-            return normCliente(s.cliente) === normCliente(cliente);
+          return (rows || []).map(function (s) {
+            /* Reconocimiento (v36): su renglón nace sin folio; el id
+               del renglón hace de folio para ligarle los eventos. */
+            if (s && s.folio == null && s.tipo_serv === "RECONOCIMIENTO" && s.id != null) {
+              s.folio = s.id;
+            }
+            return s;
+          }).filter(function (s) {
+            return normCliente(s.cliente) === normCliente(cliente)
+              || (s && s.tipo_serv === "RECONOCIMIENTO");
           });
         });
       }
@@ -1894,10 +1945,15 @@
 
         var head = document.createElement("div");
         head.className = "trip-head";
+        var esReco = s.tipo_serv === "RECONOCIMIENTO";
+        var badgeTxt = esReco
+          ? "Reconocimiento · Mapeo nuevo"
+          : (esItin ? "Ruta definida · Itinerario" : "Ruta por definir · Levantamiento");
+        var badgeCls = esReco ? "purpose-reco" : (esItin ? "purpose-definida" : "purpose-definir");
         head.innerHTML =
-          '<span class="trip-kind kind-in">FOLIO ' + esc(s.folio) + "</span>"
+          '<span class="trip-kind kind-in">' + (esReco ? "RECONOCIMIENTO" : "FOLIO " + esc(s.folio)) + "</span>"
           + "<h2>" + esc(s.cliente || "Servicio especial") + "</h2>"
-          + '<span class="count">' + (esItin ? "Itinerario" : "Modo libre") + "</span>";
+          + '<span class="purpose-badge ' + badgeCls + '">' + badgeTxt + "</span>";
         card.appendChild(head);
 
         var info = document.createElement("div");
@@ -2035,6 +2091,127 @@
         }
         return li;
       }
+
+      /* ---------- Reconocimiento de ruta para mapeo nuevo (v36) ----------
+         Botón SIEMPRE visible en la pantalla de especiales (haya o no
+         servicios precargados): crea el renglón del servicio en
+         servicios_especiales (tipo_serv RECONOCIMIENTO, sin folio) y
+         entra directo a la sesión de modo libre ligada a ese renglón,
+         usando su id como folio de los eventos. El recorrido queda
+         grabado en eventos_especiales y se descarga desde el Monitor. */
+      function actualizarRecoPanel() {
+        var panel = $("espRecoPanel");
+        if (!panel) { return; }
+        var hist = !$("histView").classList.contains("hidden");
+        panel.classList.toggle("hidden", !(esModoEsp() && !hist));
+      }
+      function recoMostrarError(msg) {
+        var e = $("recoError");
+        e.textContent = msg;
+        e.className = "login-error show";
+      }
+      function recoLimpiarError() {
+        var e = $("recoError");
+        e.textContent = "";
+        e.className = "login-error";
+      }
+      function recoCerrarForm() {
+        $("recoForm").classList.add("hidden");
+        $("recoOpenBtn").classList.remove("hidden");
+        recoLimpiarError();
+      }
+      $("recoOpenBtn").addEventListener("click", function () {
+        if (espTrip.active || espTrip.starting) {
+          toast("Ya tienes un recorrido abierto. Ciérralo primero para iniciar otro.", true);
+          return;
+        }
+        recoLimpiarError();
+        if (driver && driver.name && driver.name !== driver.plate && !$("recoNombre").value) {
+          $("recoNombre").value = driver.name;
+        }
+        $("recoForm").classList.remove("hidden");
+        $("recoOpenBtn").classList.add("hidden");
+        $("recoCliente").focus();
+      });
+      $("recoCancelBtn").addEventListener("click", function () { recoCerrarForm(); });
+      var recoCreando = false;
+      function insertServicioReco(payload) {
+        return fetch(SB_URL + "/rest/v1/servicios_especiales", {
+          method: "POST",
+          headers: sbHeaders({ "Prefer": "return=representation" }),
+          body: JSON.stringify(payload)
+        }).then(function (r) {
+          if (!r.ok) { throw new Error("HTTP " + r.status); }
+          return r.json();
+        }).then(function (rows) {
+          var row = (rows && rows.length) ? rows[0] : rows;
+          if (!row || row.id == null) { throw new Error("sin id"); }
+          return row;
+        });
+      }
+      $("recoForm").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        if (!driver || !esModoEsp() || recoCreando) { return; }
+        if (espTrip.active || espTrip.starting) {
+          toast("Ya tienes un recorrido abierto. Ciérralo primero para iniciar otro.", true);
+          return;
+        }
+        var clienteTxt = $("recoCliente").value.trim();
+        var rutaTxt = $("recoRuta").value.trim();
+        var nombreTxt = $("recoNombre").value.trim();
+        if (!clienteTxt || !rutaTxt || !nombreTxt) {
+          recoMostrarError("Completa los tres datos: cliente, nombre de la ruta o servicio y tu nombre.");
+          return;
+        }
+        recoLimpiarError();
+        recoCreando = true;
+        var btn = $("recoStartBtn");
+        btn.disabled = true;
+        btn.textContent = "Creando reconocimiento…";
+        var hoy = fechaStr(new Date());
+        var payload = {
+          fecha: hoy,
+          folio: null,
+          cliente: clienteTxt.toUpperCase(),
+          origen: rutaTxt,
+          placas: driver.plate,
+          operador: nombreTxt,
+          hora_inicio: horaAhora(),
+          modo: "libre",
+          tipo_serv: "RECONOCIMIENTO"
+        };
+        insertServicioReco(payload).then(function (row) {
+          recoCreando = false;
+          btn.disabled = false;
+          btn.textContent = "▶ Iniciar reconocimiento";
+          var s = row;
+          s.folio = row.id; // el id del renglón liga los eventos (folio)
+          if (!s.cliente) { s.cliente = payload.cliente; }
+          if (!s.origen) { s.origen = payload.origen; }
+          if (!s.operador) { s.operador = payload.operador; }
+          if (!s.hora_inicio) { s.hora_inicio = payload.hora_inicio; }
+          s.modo = "libre";
+          s.tipo_serv = "RECONOCIMIENTO";
+          state.fecha = hoy;
+          buildDaybar();
+          if (!espServicioDe(s.folio)) { espState.servicios.push(s); }
+          driver.name = nombreTxt;
+          $("driverName").textContent = nombreTxt;
+          $("recoCliente").value = "";
+          $("recoRuta").value = "";
+          recoCerrarForm();
+          renderEspDay();
+          var card = $("svc-" + s.folio);
+          var startBtn = card ? card.querySelector(".btn-start") : null;
+          espStartService(s, startBtn);
+        }).catch(function () {
+          recoCreando = false;
+          btn.disabled = false;
+          btn.textContent = "▶ Iniciar reconocimiento";
+          recoMostrarError("Aún no está activa la base de especiales. Avísale a tu coordinador.");
+          toast("Aún no está activa la base de especiales. Avísale a tu coordinador.", true);
+        });
+      });
 
       /* ---------- Recorrido activo de especiales (GPS 60 s) ---------- */
       var espTrip = {
