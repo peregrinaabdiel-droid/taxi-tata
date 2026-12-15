@@ -176,6 +176,13 @@
       .gps-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: 0 0 auto; }
       .gps-dot.bad { background: var(--danger); }
       .gps-dot.wait { background: var(--accent); }
+      /* v43: franja de aviso cuando el GPS lleva más de 2 min sin reportar */
+      .gps-stale {
+        display: none; margin-top: 10px; padding: 9px 11px; border-radius: 9px;
+        background: #fdeeda; border: 1.5px solid #e8930c; color: #8a4d00;
+        font-size: 13.5px; font-weight: 800; line-height: 1.35;
+      }
+      @media (prefers-color-scheme: dark) { .gps-stale { background: #3a2708; border-color: #e8935a; color: #f5c98a; } }
       .close-row { display: none; padding: 0 16px 16px; }
       .trip.active .close-row { display: block; }
       .btn-close-trip { width: 100%; background: var(--danger); color: #fff; font-size: 17px; min-height: 54px; }
@@ -337,7 +344,7 @@
           <h1>Punto a Punto · SETTEPI</h1>
           <span class="login-badge">Jose Hector Peregrina · GPS</span>
           <p class="sub">Entra con las placas de tu unidad, elige tu cliente y escribe tu contraseña.</p>
-          <p class="sub" style="text-align:center">App Punto a Punto · v42</p>
+          <p class="sub" style="text-align:center">App Punto a Punto · v43</p>
           <div class="login-error" id="loginError">Usuario o contraseña incorrectos. Revisa los datos e inténtalo de nuevo.</div>
           <form id="loginForm" autocomplete="off">
             <div class="field">
@@ -1055,7 +1062,8 @@
             + '<div class="live-stat"><b class="lp-time">00:00</b><span>tiempo</span></div>'
             + '<div class="live-stat"><b class="lp-done">0/' + g.stops.length + '</b><span>paradas</span></div>'
             + '</div>'
-            + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>';
+            + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>'
+            + '<div class="gps-stale lp-stale">⚠️ Tu ubicación no se está reportando. Deja la app abierta en pantalla.</div>';
           card.appendChild(live);
 
           var startRow = document.createElement("div");
@@ -1226,7 +1234,8 @@
       var trip = {
         active: false, groupKey: null, fecha: null, turno: null, tipo: null,
         startedAt: null, km: 0, lastPos: null, lastFixAt: null,
-        watchId: null, gpsTimer: null, clockTimer: null, wakeLock: null, autoTimer: null, autoCierre: null, starting: false
+        watchId: null, gpsTimer: null, clockTimer: null, wakeLock: null, autoTimer: null, autoCierre: null, starting: false,
+        lastReportAt: null /* v43: último reporte GPS enviado (para el aviso de «no se está reportando») */
       };
 
       function unitTag() {
@@ -1340,6 +1349,7 @@
             trip.lastFixAt = Date.now();
             trip.pts = trip.pts || []; if (trip.pts.length < 800) { trip.pts.push(pos); }
           }
+          trip.lastReportAt = Date.now(); /* v43 */
           insertEvento({
             fecha: trip.fecha, turno: trip.turno, tipo_evento: "GPS", usuario: null,
             lat: p ? p.lat : null, lng: p ? p.lng : null,
@@ -1717,6 +1727,12 @@
           dot.className = "gps-dot wait lp-dot";
           txt.textContent = "Buscando señal GPS… permite la ubicación en tu teléfono.";
         }
+        /* v43: franja de aviso si el último reporte GPS tiene más de 2 min */
+        var stale = card.querySelector(".lp-stale");
+        if (stale) {
+          var refT = trip.lastReportAt || trip.startedAt;
+          stale.style.display = (refT && Date.now() - refT > 120000) ? "block" : "none";
+        }
       }
 
       function updateSosLink() {
@@ -2091,6 +2107,7 @@
             : '<div class="live-stat"><b class="lp-done">' + (espState.enPunto[s.folio] ? "En punto" : "En ruta") + '</b><span>estatus</span></div>')
           + "</div>"
           + '<div class="gps-line"><span class="gps-dot wait lp-dot"></span><span class="lp-gps">Buscando señal GPS…</span></div>'
+          + '<div class="gps-stale lp-stale">⚠️ Tu ubicación no se está reportando. Deja la app abierta en pantalla.</div>'
           + (esItin ? '<div class="tramo-line lp-tramo ' + espTramoClase(s) + '">' + espTramoTexto(s) + "</div>" : "");
         card.appendChild(live);
 
@@ -2735,6 +2752,12 @@
             gps.textContent = "GPS: buscando señal…";
           }
         }
+        /* v43: franja de aviso si el último reporte GPS tiene más de 2 min */
+        var staleE = card.querySelector(".lp-stale");
+        if (staleE) {
+          var refE = espTrip.lastReportAt || espTrip.startedAt;
+          staleE.style.display = (refE && Date.now() - refE > 120000) ? "block" : "none";
+        }
       }
       function updateSosCoord(s) {
         var a = $("sosCallBtn");
@@ -2753,6 +2776,34 @@
           if (!espTrip.wakeLock) { espRequestWakeLock(); }
         }
       });
+
+      /* ================= v43: reanudación al volver a la app =================
+         Un solo listener global (visibilitychange + focus): si hay un
+         recorrido activo —taxi o especial— y la página vuelve a primer
+         plano, el reporte GPS se reanuda AL INSTANTE, se re-pide el
+         WakeLock y se revive el intervalo de 60 s si hubiera muerto.
+         Caso Abimael (2026-12-15): salió de la app a las 00:07 y el
+         reporte se cortó; al volver, esto lo reactiva sin esperar al
+         siguiente minuto. */
+      function reanudarReporteGPS() {
+        if (document.visibilityState && document.visibilityState !== "visible") { return; }
+        if (trip.active) {
+          reportGPS();
+          if (!trip.wakeLock) { requestWakeLock(); }
+          if (!trip.gpsTimer) { trip.gpsTimer = setInterval(reportGPS, 60000); }
+          if (!trip.clockTimer) { trip.clockTimer = setInterval(updateLivePanel, 1000); }
+          if (trip.watchId == null) { startWatch(); }
+        }
+        if (espTrip.active) {
+          espReportGPS(true);
+          espStartWatch(); /* limpia el timer y el ticker previos antes de recrearlos: no duplica intervalos */
+          if (!espTrip.wakeLock) { espRequestWakeLock(); }
+        }
+      }
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") { reanudarReporteGPS(); }
+      });
+      window.addEventListener("focus", reanudarReporteGPS);
       /* SOS en modo especiales: además de abrir el panel (comportamiento
          del taxi), deja el evento SOS en eventos_especiales con GPS. */
       $("sosBtn").addEventListener("click", function () {
